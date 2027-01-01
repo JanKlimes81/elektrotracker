@@ -1,0 +1,1836 @@
+<!DOCTYPE <!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ElektroTracker (ČEZ D45d)</title>
+    <!-- Apple iOS Web App Meta -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ElektroTracker">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+                    colors: {
+                        cez: {
+                            orange: '#F26522',
+                            dark: '#D45215',
+                            light: '#FFF0E8',
+                            slate: '#1E293B',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: calc(84px + env(safe-area-inset-bottom));
+        }
+        .ios-blur {
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        .tab-bar {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .view-section {
+            display: none;
+            animation: fadeIn 0.2s ease-out;
+        }
+        .view-section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .loader {
+            border: 3px solid rgba(242, 101, 34, 0.2);
+            border-radius: 50%;
+            border-top: 3px solid #F26522;
+            width: 26px;
+            height: 26px;
+            animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+    <!-- Horní lišta -->
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 ios-blur border-b border-slate-200/80 dark:border-slate-800 px-4 py-3 flex items-center justify-between max-w-3xl mx-auto w-full">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-cez-orange flex items-center justify-center shadow-md shadow-cez-orange/30 text-white">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+            <div>
+                <h1 class="text-base font-bold leading-tight tracking-tight">ElektroTracker</h1>
+                <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">ČEZ D45d • 3×25 A</p>
+            </div>
+        </div>
+        <button onclick="toggleTheme()" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition active:scale-95" title="Tmavý/Světlý režim">
+            <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            <svg class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </button>
+    </header>
+
+    <main class="max-w-3xl mx-auto px-4 pt-4 pb-6">
+
+        <!-- ================= ZÁLOŽKA 1: PŘEHLED ================= -->
+        <section id="view-dashboard" class="view-section active space-y-4">
+            
+            <!-- Karta posledního odečtu -->
+            <div class="bg-gradient-to-br from-slate-900 to-slate-800 dark:from-slate-800 dark:to-slate-900 text-white rounded-3xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-36 h-36 bg-cez-orange/25 rounded-full blur-2xl"></div>
+                <div class="flex justify-between items-start mb-4 relative z-10">
+                    <div>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] font-medium text-orange-200 mb-1">
+                            <span class="w-2 h-2 rounded-full bg-cez-orange"></span>
+                            Poslední odečet
+                        </span>
+                        <h2 id="dash-last-date" class="text-xl font-extrabold">01.01.2027</h2>
+                    </div>
+                    <button onclick="switchTab('add')" class="bg-cez-orange hover:bg-cez-dark text-white text-xs font-semibold px-3.5 py-2 rounded-full shadow-md shadow-cez-orange/30 flex items-center gap-1.5 transition active:scale-95">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        Vyfotit
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 relative z-10">
+                    <div class="bg-white/10 rounded-2xl p-3.5 border border-white/10">
+                        <div class="text-xs text-slate-300 font-medium mb-1">VT (Vysoký / T1)</div>
+                        <div class="text-2xl font-extrabold tracking-tight" id="dash-last-vt">4 161 <span class="text-xs font-normal text-slate-300">kWh</span></div>
+                    </div>
+                    <div class="bg-sky-500/20 rounded-2xl p-3.5 border border-sky-400/20">
+                        <div class="text-xs text-sky-200 font-medium mb-1">NT (Nízký / T2)</div>
+                        <div class="text-2xl font-extrabold tracking-tight text-white" id="dash-last-nt">24 622 <span class="text-xs font-normal text-sky-200">kWh</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Karta spotřeby za poslední měsíc -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Poslední měsíc (<span id="dash-last-month-period">–</span>)</div>
+                    <div class="text-lg font-extrabold mt-0.5"><span id="dash-last-month-kwh">0</span> kWh <span class="text-xs font-medium text-slate-500" id="dash-last-month-split"></span></div>
+                </div>
+                <div class="text-right">
+                    <div class="text-base font-extrabold text-cez-orange" id="dash-last-month-cost">0 Kč</div>
+                    <div class="text-[11px] text-slate-400" id="dash-last-month-note"></div>
+                </div>
+            </div>
+
+            <!-- Roční spotřeba 2026 & Odhad vyúčtování -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Spotřeba 2026</div>
+                    <div class="text-2xl font-extrabold" id="dash-2026-kwh">2 563 <span class="text-xs font-medium text-slate-500">kWh</span></div>
+                    <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 flex justify-between">
+                        <span>VT: <strong id="dash-2026-vt" class="text-slate-700 dark:text-slate-300">351</strong></span>
+                        <span>NT: <strong id="dash-2026-nt" class="text-sky-600 dark:text-sky-400">2 212</strong></span>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Odhad ceny 2026</div>
+                    <div class="text-2xl font-extrabold text-cez-orange" id="dash-2026-cost">0 <span class="text-xs font-medium text-slate-500">Kč</span></div>
+                    <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 truncate" id="dash-mode-badge">
+                        Reálný ČEZ D45d
+                    </div>
+                </div>
+            </div>
+
+            <!-- Meziroční porovnání 2023-2026 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h3 class="text-sm font-bold mb-3">Meziroční přehled (2023–2026)</h3>
+                <div id="dash-years-list" class="space-y-2.5 text-sm">
+                    <!-- Generováno JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ZÁLOŽKA 2: ODEČET & AI ================= -->
+        <section id="view-add" class="view-section space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h2 class="text-lg font-bold mb-1">Nový odečet & AI skener</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Vyfoťte displej elektroměru pro automatické přečtení hodnot VT (T1) a NT (T2) nebo je zadejte ručně.</p>
+
+                <!-- AI Skener -->
+                <div class="mb-5">
+                    <label class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-cez-orange/50 rounded-2xl cursor-pointer bg-orange-50/50 dark:bg-cez-orange/10 hover:bg-orange-50 transition relative overflow-hidden">
+                        <div class="flex flex-col items-center justify-center px-4 text-center">
+                            <div class="w-11 h-11 rounded-full bg-cez-orange/15 text-cez-orange flex items-center justify-center mb-2">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            </div>
+                            <span class="text-sm font-bold text-cez-orange">Vyfotit / nahrát elektroměr</span>
+                            <span class="text-[11px] text-slate-500 mt-0.5">Gemini AI automaticky vyčte VT a NT</span>
+                        </div>
+                        <img id="scan-preview" class="hidden absolute inset-0 w-full h-full object-cover opacity-25" alt="Náhled">
+                        <div id="scan-loading" class="hidden absolute inset-0 bg-white/85 dark:bg-slate-900/85 flex-col items-center justify-center z-10">
+                            <div class="loader mb-2"></div>
+                            <span class="text-xs font-semibold">Čtu hodnoty z fotky...</span>
+                        </div>
+                        <input id="meterPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(event)">
+                    </label>
+                    <div id="scan-status" class="hidden mt-2 text-xs p-2.5 rounded-xl font-medium"></div>
+                </div>
+
+                <!-- Formulář pro ruční zadání -->
+                <form id="readingForm" onsubmit="saveReading(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Datum odečtu</label>
+                        <input type="date" id="inputDate" required class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-cez-orange">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">VT / Vysoký (T1)</label>
+                            <input type="number" id="inputVT" required min="0" step="1" placeholder="např. 4195" oninput="updateLiveDelta()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-base font-bold focus:outline-none focus:ring-2 focus:ring-cez-orange">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-sky-600 dark:text-sky-400 mb-1">NT / Nízký (T2)</label>
+                            <input type="number" id="inputNT" required min="0" step="1" placeholder="např. 24780" oninput="updateLiveDelta()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-base font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        </div>
+                    </div>
+
+                    <!-- Živý náhled rozdílu -->
+                    <div id="liveDeltaBox" class="hidden bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5">
+                        <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+                            <span>Spotřeba od posledního odečtu</span>
+                            <span id="liveDeltaPrevDate"></span>
+                        </div>
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-sm font-bold"><span id="liveDeltaVT">+0</span> VT + <span id="liveDeltaNT" class="text-sky-600 dark:text-sky-400">+0</span> NT kWh</span>
+                            <span class="text-base font-extrabold text-cez-orange" id="liveDeltaCost">0 Kč</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Poznámka (volitelné)</label>
+                        <input type="text" id="inputNote" placeholder="např. boiler, 1/2 boiler..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-cez-orange">
+                        <div class="flex gap-2 mt-2">
+                            <button type="button" onclick="document.getElementById('inputNote').value='boiler'" class="px-2.5 py-1 text-[11px] font-medium bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300 rounded-lg">🔥 boiler</button>
+                            <button type="button" onclick="document.getElementById('inputNote').value='1/2 boiler'" class="px-2.5 py-1 text-[11px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 rounded-lg">1/2 boiler</button>
+                            <button type="button" onclick="document.getElementById('inputNote').value=''" class="px-2.5 py-1 text-[11px] font-medium bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 rounded-lg">Vymazat</button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full bg-cez-orange hover:bg-cez-dark text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-cez-orange/25 transition active:scale-98">
+                        Uložit odečet do databáze
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ================= ZÁLOŽKA 3: GRAFY & PREDIKCE ================= -->
+        <section id="view-charts" class="view-section space-y-4">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button onclick="setChartYear('2026')" data-year="2026" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-bold bg-cez-orange text-white shadow-sm whitespace-nowrap">2026</button>
+                <button onclick="setChartYear('2025')" data-year="2025" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">2025</button>
+                <button onclick="setChartYear('2024')" data-year="2024" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">2024</button>
+                <button onclick="setChartYear('2023')" data-year="2023" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">2023</button>
+            </div>
+
+            <!-- (a) Skládaný sloupcový graf VT + NT -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-sm font-bold">Měsíční spotřeba VT + NT (kWh)</h3>
+                    <span class="text-[11px] text-slate-500 font-medium" id="chart-year-label">2026</span>
+                </div>
+                <div class="relative h-60 w-full">
+                    <canvas id="consumptionChart"></canvas>
+                </div>
+            </div>
+
+            <!-- (b) Roční porovnání 2023-2026 + Predikce 2027 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between items-center mb-3">
+                    <div>
+                        <h3 class="text-sm font-bold">Porovnání 2023–2026 + Predikce 2027</h3>
+                        <p class="text-[11px] text-slate-500">Na základě sezónních průměrů</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-xs font-extrabold text-cez-orange" id="pred-2027-cost">0 Kč</div>
+                        <div class="text-[10px] text-slate-500" id="pred-2027-kwh">0 kWh</div>
+                    </div>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </div>
+
+            <!-- (c) Náklady v Kč -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h3 class="text-sm font-bold mb-3">Měsíční náklady v Kč (<span id="cost-year-label">2026</span>)</h3>
+                <div class="relative h-56 w-full">
+                    <canvas id="costChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ZÁLOŽKA 4: HISTORIE & CENÍK ================= -->
+        <section id="view-settings" class="view-section space-y-4">
+            
+            <!-- Technické údaje (Můj ČEZ) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h3 class="text-xs font-bold text-cez-orange uppercase tracking-wider mb-2.5">Technické údaje (Můj ČEZ)</h3>
+                <div class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">EAN</span><span class="font-mono font-semibold">859182400405304357</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Sazba</span><span class="font-semibold">D45d – Přímotop</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Jistič</span><span class="font-semibold">3×25 A</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Číslo elektroměru</span><span class="font-mono font-semibold">1770386112</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Dodavatel</span><span class="font-semibold">ČEZ Prodej</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Distributor</span><span class="font-semibold">ČEZ Distribuce</span></div>
+                </div>
+            </div>
+
+            <!-- Ceník ČEZ D45d -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800 space-y-3">
+                <h3 class="text-sm font-bold">Ceník ČEZ D45d (editovatelný)</h3>
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="mode-exact" onclick="setPriceMode('exact')" class="p-2.5 rounded-xl border-2 text-left transition">
+                        <div class="text-xs font-bold">Reálný ČEZ D45d</div>
+                        <div class="text-[10px] text-slate-500">VT/NT + POZE + stálé</div>
+                    </button>
+                    <button type="button" id="mode-simple" onclick="setPriceMode('simple')" class="p-2.5 rounded-xl border-2 text-left transition">
+                        <div class="text-xs font-bold">Zjednodušený</div>
+                        <div class="text-[10px] text-slate-500">Jednotná cena (Excel)</div>
+                    </button>
+                </div>
+
+                <div id="exactPriceFields" class="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">VT (Kč/kWh)</label>
+                        <input type="number" step="0.01" id="cfg-vt" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">NT (Kč/kWh)</label>
+                        <input type="number" step="0.01" id="cfg-nt" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">POZE (Kč/kWh)</label>
+                        <input type="number" step="0.01" id="cfg-poze" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">Stálé (Kč/měs.)</label>
+                        <input type="number" step="1" id="cfg-fixed" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                </div>
+
+                <div id="simplePriceFields" class="hidden pt-1">
+                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Jednotná cena VT i NT (Kč/kWh)</label>
+                    <input type="number" step="0.1" id="cfg-simple-rate" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                </div>
+            </div>
+
+            <!-- Akce a export -->
+            <div class="flex gap-2">
+                <button onclick="exportCSV()" class="flex-1 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs py-3 rounded-xl shadow-sm transition active:scale-98">
+                    Exportovat do CSV (Excel)
+                </button>
+                <button onclick="resetToDefaultData()" class="px-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-red-500 font-semibold text-xs py-3 rounded-xl">
+                    Obnovit data
+                </button>
+            </div>
+
+            <!-- Historie odečtů (tabulka) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/70 dark:border-slate-800 overflow-hidden">
+                <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
+                    <h3 class="text-sm font-bold">Historie odečtů</h3>
+                    <span class="text-xs text-slate-500" id="history-count">0 záznamů</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 font-semibold">
+                            <tr>
+                                <th class="px-3 py-2.5">Datum</th>
+                                <th class="px-2 py-2.5">VT</th>
+                                <th class="px-2 py-2.5">NT</th>
+                                <th class="px-2 py-2.5">Δ kWh</th>
+                                <th class="px-2 py-2.5 text-right">Akce</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                            <!-- Generováno JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Spodní iOS navigační lišta (4 záložky) -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-slate-900/90 ios-blur border-t border-slate-200/80 dark:border-slate-800 tab-bar">
+        <div class="max-w-3xl mx-auto grid grid-cols-4 h-16">
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn flex flex-col items-center justify-center gap-1 text-cez-orange">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                <span class="text-[10px] font-semibold">Přehled</span>
+            </button>
+            <button onclick="switchTab('add')" data-tab="add" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <span class="text-[10px] font-semibold">Odečet & AI</span>
+            </button>
+            <button onclick="switchTab('charts')" data-tab="charts" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                <span class="text-[10px] font-semibold">Grafy</span>
+            </button>
+            <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="text-[10px] font-semibold">Historie & Ceník</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Notifikační toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+    <script>
+        // ============================================================
+        // PŘEDVYPLNĚNÁ HISTORICKÁ DATA (2023–2027)
+        // ============================================================
+        const DEFAULT_READINGS = [
+            { date: "2023-01-01", vt: 2786, nt: 15837, note: "" },
+            { date: "2023-02-01", vt: 2813, nt: 15958, note: "" },
+            { date: "2023-02-28", vt: 2843, nt: 16080, note: "" },
+            { date: "2023-03-31", vt: 2875, nt: 16221, note: "" },
+            { date: "2023-04-30", vt: 2906, nt: 16367, note: "" },
+            { date: "2023-05-31", vt: 2925, nt: 16549, note: "boiler" },
+            { date: "2023-06-30", vt: 2949, nt: 16813, note: "boiler" },
+            { date: "2023-08-01", vt: 2980, nt: 17114, note: "boiler" },
+            { date: "2023-09-01", vt: 3008, nt: 17385, note: "boiler" },
+            { date: "2023-10-02", vt: 3031, nt: 17652, note: "boiler" },
+            { date: "2023-11-01", vt: 3055, nt: 17776, note: "" },
+            { date: "2023-12-01", vt: 3084, nt: 17911, note: "2dny boiler" },
+            { date: "2024-01-01", vt: 3127, nt: 18068, note: "" },
+            { date: "2024-01-31", vt: 3154, nt: 18201, note: "" },
+            { date: "2024-03-01", vt: 3184, nt: 18325, note: "" },
+            { date: "2024-03-31", vt: 3216, nt: 18474, note: "nemoc" },
+            { date: "2024-04-30", vt: 3245, nt: 18598, note: "duben" },
+            { date: "2024-06-01", vt: 3274, nt: 18722, note: "" },
+            { date: "2024-07-01", vt: 3300, nt: 19055, note: "boiler červen" },
+            { date: "2024-08-01", vt: 3326, nt: 19388, note: "boiler červenec" },
+            { date: "2024-09-01", vt: 3353, nt: 19721, note: "boiler" },
+            { date: "2024-10-01", vt: 3382, nt: 19937, note: "boiler 1/2" },
+            { date: "2024-11-03", vt: 3420, nt: 20064, note: "" },
+            { date: "2024-12-01", vt: 3443, nt: 20174, note: "" },
+            { date: "2024-12-31", vt: 3475, nt: 20307, note: "" },
+            { date: "2025-02-03", vt: 3509, nt: 20444, note: "" },
+            { date: "2025-03-01", vt: 3530, nt: 20546, note: "" },
+            { date: "2025-04-02", vt: 3562, nt: 20662, note: "" },
+            { date: "2025-05-05", vt: 3584, nt: 20773, note: "" },
+            { date: "2025-06-03", vt: 3602, nt: 20856, note: "" },
+            { date: "2025-07-01", vt: 3625, nt: 21120, note: "boiler" },
+            { date: "2025-08-01", vt: 3656, nt: 21423, note: "boiler" },
+            { date: "2025-09-03", vt: 3686, nt: 21794, note: "boiler" },
+            { date: "2025-10-02", vt: 3714, nt: 21991, note: "1/2 boiler" },
+            { date: "2025-11-01", vt: 3747, nt: 22122, note: "" },
+            { date: "2025-12-01", vt: 3776, nt: 22246, note: "" },
+            { date: "2025-12-31", vt: 3810, nt: 22410, note: "" },
+            { date: "2026-02-01", vt: 3843, nt: 22557, note: "" },
+            { date: "2026-03-08", vt: 3885, nt: 22715, note: "" },
+            { date: "2026-04-01", vt: 3908, nt: 22819, note: "" },
+            { date: "2026-05-02", vt: 3939, nt: 22956, note: "" },
+            { date: "2026-06-01", vt: 3965, nt: 23121, note: "1/2 boiler" },
+            { date: "2026-07-02", vt: 3987, nt: 23397, note: "boiler" },
+            { date: "2026-08-01", vt: 4009, nt: 23653, note: "boiler" },
+            { date: "2026-09-01", vt: 4029, nt: 23903, note: "boiler" },
+            { date: "2026-10-01", vt: 4058, nt: 24136, note: "1/2 boiler" },
+            { date: "2026-11-05", vt: 4090, nt: 24311, note: "" },
+            { date: "2026-12-04", vt: 4125, nt: 24450, note: "" },
+            { date: "2027-01-01", vt: 4161, nt: 24622, note: "" }
+        ];
+
+        const DEFAULT_SETTINGS = {
+            mode: 'exact', // 'exact' (Reálný ČEZ D45d) nebo 'simple' (9 Kč/kWh)
+            vtPrice: 5.73,
+            ntPrice: 4.70,
+            poze: 0.60,
+            fixedMonthly: 899,
+            simpleRate: 9.0
+        };
+
+        const MONTH_NAMES = ['Led', 'Úno', 'Bře', 'Dub', 'Kvě', 'Čvn', 'Čvc', 'Srp', 'Zář', 'Říj', 'Lis', 'Pro'];
+        let readings = [];
+        let settings = {};
+        let selectedChartYear = '2026';
+        let chartInstances = { consumption: null, comparison: null, cost: null };
+
+        function initApp() {
+            if (localStorage.getItem('et_theme') === 'dark') {
+                document.documentElement.classList.add('dark');
+            }
+            const savedSettings = localStorage.getItem('et_v2_settings');
+            settings = savedSettings ? { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) } : { ...DEFAULT_SETTINGS };
+
+            const savedReadings = localStorage.getItem('et_v2_readings');
+            readings = savedReadings ? JSON.parse(savedReadings) : [...DEFAULT_READINGS];
+            sortReadings();
+
+            document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+            populateSettingsUI();
+            renderAll();
+        }
+
+        function sortReadings() {
+            readings.sort((a, b) => new Date(a.date) - new Date(b.date));
+        }
+
+        function persistData() {
+            localStorage.setItem('et_v2_readings', JSON.stringify(readings));
+            localStorage.setItem('et_v2_settings', JSON.stringify(settings));
+        }
+
+        function calculateCost(dVt, dNt, includeFixed = true) {
+            if (settings.mode === 'simple') {
+                return (dVt + dNt) * settings.simpleRate;
+            }
+            const energy = dVt * settings.vtPrice + dNt * settings.ntPrice + (dVt + dNt) * settings.poze;
+            return energy + (includeFixed ? settings.fixedMonthly : 0);
+        }
+
+        function getComputedIntervals() {
+            const intervals = [];
+            for (let i = 1; i < readings.length; i++) {
+                const prev = readings[i - 1];
+                const curr = readings[i];
+                const dVt = Math.max(0, curr.vt - prev.vt);
+                const dNt = Math.max(0, curr.nt - prev.nt);
+                
+                const dObj = new Date(curr.date);
+                let targetMonth = dObj.getMonth();
+                let targetYear = dObj.getFullYear();
+                if (dObj.getDate() <= 10) {
+                    targetMonth -= 1;
+                    if (targetMonth < 0) {
+                        targetMonth = 11;
+                        targetYear -= 1;
+                    }
+                }
+                intervals.push({
+                    index: i,
+                    prevDate: prev.date,
+                    date: curr.date,
+                    vt: curr.vt,
+                    nt: curr.nt,
+                    dVt,
+                    dNt,
+                    totalKwh: dVt + dNt,
+                    cost: calculateCost(dVt, dNt, true),
+                    note: curr.note || '',
+                    targetYear,
+                    targetMonth
+                });
+            }
+            return intervals;
+        }
+
+        function getForecast2027() {
+            const intervals = getComputedIntervals();
+            return MONTH_NAMES.map((name, m) => {
+                const same = intervals.filter(x => x.targetMonth === m && x.targetYear >= 2023 && x.targetYear <= 2026);
+                const avgVt = same.length ? same.reduce((s, x) => s + x.dVt, 0) / same.length : 28;
+                const avgNt = same.length ? same.reduce((s, x) => s + x.dNt, 0) / same.length : 150;
+                const rVt = Math.round(avgVt);
+                const rNt = Math.round(avgNt);
+                return { month: m, name, vt: rVt, nt: rNt, total: rVt + rNt, cost: Math.round(calculateCost(rVt, rNt, true)) };
+            });
+        }
+
+        function formatCzDate(isoStr) {
+            const p = isoStr.split('-');
+            return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : isoStr;
+        }
+
+        function formatNum(num) {
+            return Math.round(num).toLocaleString('cs-CZ');
+        }
+
+        function renderAll() {
+            renderDashboard();
+            renderHistoryTable();
+            if (document.getElementById('view-charts').classList.contains('active')) {
+                renderCharts();
+            }
+        }
+
+        function renderDashboard() {
+            if (readings.length === 0) return;
+            const last = readings[readings.length - 1];
+            document.getElementById('dash-last-date').textContent = formatCzDate(last.date);
+            document.getElementById('dash-last-vt').innerHTML = `${formatNum(last.vt)} <span class="text-xs font-normal text-slate-300">kWh</span>`;
+            document.getElementById('dash-last-nt').innerHTML = `${formatNum(last.nt)} <span class="text-xs font-normal text-sky-200">kWh</span>`;
+
+            const intervals = getComputedIntervals();
+            if (intervals.length > 0) {
+                const lm = intervals[intervals.length - 1];
+                document.getElementById('dash-last-month-period').textContent = `${formatCzDate(lm.prevDate)} – ${formatCzDate(lm.date)}`;
+                document.getElementById('dash-last-month-kwh').textContent = formatNum(lm.totalKwh);
+                document.getElementById('dash-last-month-split').textContent = `(${lm.dVt} VT + ${lm.dNt} NT)`;
+                document.getElementById('dash-last-month-cost').textContent = `${formatNum(lm.cost)} Kč`;
+                document.getElementById('dash-last-month-note').textContent = lm.note ? `Pozn.: ${lm.note}` : '';
+            }
+
+            const getYearTotals = (yr) => {
+                const arr = intervals.filter(x => x.targetYear === yr);
+                const vt = arr.reduce((s, x) => s + x.dVt, 0);
+                const nt = arr.reduce((s, x) => s + x.dNt, 0);
+                const fixed = settings.mode === 'exact' ? settings.fixedMonthly * arr.length : 0;
+                const cost = calculateCost(vt, nt, false) + fixed;
+                return { vt, nt, total: vt + nt, cost };
+            };
+
+            const y26 = getYearTotals(2026);
+            document.getElementById('dash-2026-kwh').innerHTML = `${formatNum(y26.total)} <span class="text-xs font-medium text-slate-500">kWh</span>`;
+            document.getElementById('dash-2026-vt').textContent = formatNum(y26.vt);
+            document.getElementById('dash-2026-nt').textContent = formatNum(y26.nt);
+            document.getElementById('dash-2026-cost').innerHTML = `${formatNum(y26.cost)} <span class="text-xs font-medium text-slate-500">Kč</span>`;
+            document.getElementById('dash-mode-badge').textContent = settings.mode === 'exact' ? 'Reálný ČEZ D45d' : `Zjednodušený (${settings.simpleRate} Kč/kWh)`;
+
+            const yearsHtml = [2026, 2025, 2024, 2023].map(yr => {
+                const t = getYearTotals(yr);
+                const pct = Math.min(100, Math.round((t.total / 2800) * 100));
+                return `
+                <div>
+                    <div class="flex justify-between items-center text-xs mb-1">
+                        <span class="font-bold">${yr}</span>
+                        <span class="text-slate-500"><strong>${formatNum(t.total)} kWh</strong> (${t.vt} VT / ${t.nt} NT)</span>
+                        <span class="font-bold text-cez-orange">${formatNum(t.cost)} Kč</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div class="h-full ${yr === 2026 ? 'bg-cez-orange' : 'bg-sky-500'} rounded-full" style="width:${pct}%"></div>
+                    </div>
+                </div>`;
+            }).join('');
+            document.getElementById('dash-years-list').innerHTML = yearsHtml;
+        }
+
+        function renderHistoryTable() {
+            const intervals = getComputedIntervals().reverse();
+            document.getElementById('history-count').textContent = `${readings.length} záznamů`;
+            const tbody = document.getElementById('history-tbody');
+            tbody.innerHTML = intervals.map(it => `
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td class="px-3 py-2.5 font-medium whitespace-nowrap">
+                        ${formatCzDate(it.date)}
+                        ${it.note ? `<div class="text-[10px] text-cez-orange font-semibold">${it.note}</div>` : ''}
+                    </td>
+                    <td class="px-2 py-2.5 font-mono">${it.vt}</td>
+                    <td class="px-2 py-2.5 font-mono text-sky-600 dark:text-sky-400">${it.nt}</td>
+                    <td class="px-2 py-2.5 font-semibold">+${it.totalKwh}</td>
+                    <td class="px-2 py-2.5 text-right">
+                        <button onclick="deleteReading(${it.index})" class="text-red-500 hover:text-red-700 font-semibold text-[11px]">Smazat</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function setChartYear(year) {
+            selectedChartYear = year;
+            document.getElementById('chart-year-label').textContent = year;
+            document.getElementById('cost-year-label').textContent = year;
+            document.querySelectorAll('.chart-year-btn').forEach(btn => {
+                btn.className = btn.dataset.year === year
+                    ? "chart-year-btn px-4 py-1.5 rounded-full text-xs font-bold bg-cez-orange text-white shadow-sm whitespace-nowrap"
+                    : "chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap";
+            });
+            renderCharts();
+        }
+
+        function renderCharts() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? 'rgba(148,163,184,0.1)' : 'rgba(148,163,184,0.2)';
+            const intervals = getComputedIntervals();
+            const yr = parseInt(selectedChartYear);
+
+            const vtData = [], ntData = [], costData = [];
+            for (let m = 0; m < 12; m++) {
+                const found = intervals.find(x => x.targetYear === yr && x.targetMonth === m);
+                vtData.push(found ? found.dVt : 0);
+                ntData.push(found ? found.dNt : 0);
+                costData.push(found ? Math.round(found.cost) : 0);
+            }
+
+            if (chartInstances.consumption) chartInstances.consumption.destroy();
+            chartInstances.consumption = new Chart(document.getElementById('consumptionChart'), {
+                type: 'bar',
+                data: {
+                    labels: MONTH_NAMES,
+                    datasets: [
+                        { label: 'VT (kWh)', data: vtData, backgroundColor: '#475569', borderRadius: 4 },
+                        { label: 'NT (kWh)', data: ntData, backgroundColor: '#0284C7', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+                        y: { stacked: true, ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                    },
+                    plugins: { legend: { labels: { color: textColor, boxWidth: 12, font: { size: 11 } } } }
+                }
+            });
+
+            const getSeries = (y) => MONTH_NAMES.map((_, m) => {
+                const f = intervals.find(x => x.targetYear === y && x.targetMonth === m);
+                return f ? f.totalKwh : null;
+            });
+            const f27 = getForecast2027();
+            document.getElementById('pred-2027-kwh').textContent = `${formatNum(f27.reduce((s, x) => s + x.total, 0))} kWh`;
+            document.getElementById('pred-2027-cost').textContent = `${formatNum(f27.reduce((s, x) => s + x.cost, 0))} Kč`;
+
+            if (chartInstances.comparison) chartInstances.comparison.destroy();
+            chartInstances.comparison = new Chart(document.getElementById('comparisonChart'), {
+                type: 'line',
+                data: {
+                    labels: MONTH_NAMES,
+                    datasets: [
+                        { label: '2023', data: getSeries(2023), borderColor: '#94a3b8', borderWidth: 1.5, tension: 0.3, pointRadius: 2 },
+                        { label: '2024', data: getSeries(2024), borderColor: '#10b981', borderWidth: 1.5, tension: 0.3, pointRadius: 2 },
+                        { label: '2025', data: getSeries(2025), borderColor: '#0284C7', borderWidth: 2, tension: 0.3, pointRadius: 2 },
+                        { label: '2026', data: getSeries(2026), borderColor: '#F26522', borderWidth: 3, tension: 0.3, pointRadius: 3 },
+                        { label: 'Predikce 2027', data: f27.map(x => x.total), borderColor: isDark ? '#fff' : '#0f172a', borderDash: [5, 5], borderWidth: 2, tension: 0.3, pointRadius: 2 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+                        y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                    },
+                    plugins: { legend: { labels: { color: textColor, boxWidth: 10, font: { size: 10 } } } }
+                }
+            });
+
+            if (chartInstances.cost) chartInstances.cost.destroy();
+            chartInstances.cost = new Chart(document.getElementById('costChart'), {
+                type: 'bar',
+                data: {
+                    labels: MONTH_NAMES,
+                    datasets: [{ label: 'Kč', data: costData, backgroundColor: 'rgba(242,101,34,0.85)', borderRadius: 6 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+                        y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        async function handlePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const preview = document.getElementById('scan-preview');
+            const loading = document.getElementById('scan-loading');
+            const status = document.getElementById('scan-status');
+
+            const reader = new FileReader();
+            reader.onload = async function (e) {
+                preview.src = e.target.result;
+                preview.classList.remove('hidden');
+                loading.classList.remove('hidden');
+                loading.classList.add('flex');
+                status.classList.add('hidden');
+
+                const base64Data = e.target.result.split(',')[1];
+                try {
+                    const apiKey = ""; // Canvas runtime doplní klíč
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                    const payload = {
+                        contents: [{
+                            role: "user",
+                            parts: [
+                                { text: "Přečti z fotografie elektroměru číselné stavy pro vysoký tarif VT (T1 / 1.8.1) a nízký tarif NT (T2 / 1.8.2). Vrať pouze JSON objekt ve tvaru {\"vt\": 4161, \"nt\": 24622}." },
+                                { inlineData: { mimeType: file.type || 'image/jpeg', data: base64Data } }
+                            ]
+                        }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    };
+                    const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    const result = await res.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (text) {
+                        const parsed = JSON.parse(text);
+                        if (parsed.vt) document.getElementById('inputVT').value = Math.round(parsed.vt);
+                        if (parsed.nt) document.getElementById('inputNT').value = Math.round(parsed.nt);
+                        updateLiveDelta();
+                        status.className = "mt-2 text-xs p-2.5 rounded-xl font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300";
+                        status.textContent = `✅ Načteno: VT ${parsed.vt || '?'}, NT ${parsed.nt || '?'}. Zkontrolujte a uložte.`;
+                    } else { throw new Error("Empty"); }
+                } catch {
+                    status.className = "mt-2 text-xs p-2.5 rounded-xl font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300";
+                    status.textContent = "⚠️ Nepodařilo se automaticky přečíst hodnoty. Zadejte je prosím ručně.";
+                } finally {
+                    loading.classList.add('hidden');
+                    loading.classList.remove('flex');
+                    status.classList.remove('hidden');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateLiveDelta() {
+            const vtVal = parseInt(document.getElementById('inputVT').value);
+            const ntVal = parseInt(document.getElementById('inputNT').value);
+            const box = document.getElementById('liveDeltaBox');
+            if (isNaN(vtVal) || isNaN(ntVal) || readings.length === 0) {
+                box.classList.add('hidden');
+                return;
+            }
+            const last = readings[readings.length - 1];
+            const dVt = Math.max(0, vtVal - last.vt);
+            const dNt = Math.max(0, ntVal - last.nt);
+            document.getElementById('liveDeltaPrevDate').textContent = `od ${formatCzDate(last.date)}`;
+            document.getElementById('liveDeltaVT').textContent = `+${dVt}`;
+            document.getElementById('liveDeltaNT').textContent = `+${dNt}`;
+            document.getElementById('liveDeltaCost').textContent = `${formatNum(calculateCost(dVt, dNt, true))} Kč`;
+            box.classList.remove('hidden');
+        }
+
+        function saveReading(e) {
+            e.preventDefault();
+            readings.push({
+                date: document.getElementById('inputDate').value,
+                vt: parseInt(document.getElementById('inputVT').value),
+                nt: parseInt(document.getElementById('inputNT').value),
+                note: document.getElementById('inputNote').value.trim()
+            });
+            sortReadings();
+            persistData();
+            document.getElementById('readingForm').reset();
+            document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('liveDeltaBox').classList.add('hidden');
+            document.getElementById('scan-preview').classList.add('hidden');
+            document.getElementById('scan-status').classList.add('hidden');
+            renderAll();
+            switchTab('dashboard');
+            showToast("Odečet byl uložen");
+        }
+
+        function deleteReading(idx) {
+            readings.splice(idx, 1);
+            persistData();
+            renderAll();
+            showToast("Záznam smazán");
+        }
+
+        function populateSettingsUI() {
+            document.getElementById('cfg-vt').value = settings.vtPrice;
+            document.getElementById('cfg-nt').value = settings.ntPrice;
+            document.getElementById('cfg-poze').value = settings.poze;
+            document.getElementById('cfg-fixed').value = settings.fixedMonthly;
+            document.getElementById('cfg-simple-rate').value = settings.simpleRate;
+            updatePriceModeButtons();
+        }
+
+        function setPriceMode(mode) {
+            settings.mode = mode;
+            persistData();
+            updatePriceModeButtons();
+            renderAll();
+        }
+
+        function updatePriceModeButtons() {
+            const isExact = settings.mode === 'exact';
+            document.getElementById('mode-exact').className = isExact ? "p-2.5 rounded-xl border-2 border-cez-orange bg-orange-50/50 dark:bg-cez-orange/10 text-left transition" : "p-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-left transition";
+            document.getElementById('mode-simple').className = !isExact ? "p-2.5 rounded-xl border-2 border-cez-orange bg-orange-50/50 dark:bg-cez-orange/10 text-left transition" : "p-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-left transition";
+            document.getElementById('exactPriceFields').classList.toggle('hidden', !isExact);
+            document.getElementById('simplePriceFields').classList.toggle('hidden', isExact);
+        }
+
+        function saveSettings() {
+            settings.vtPrice = parseFloat(document.getElementById('cfg-vt').value) || 0;
+            settings.ntPrice = parseFloat(document.getElementById('cfg-nt').value) || 0;
+            settings.poze = parseFloat(document.getElementById('cfg-poze').value) || 0;
+            settings.fixedMonthly = parseFloat(document.getElementById('cfg-fixed').value) || 0;
+            settings.simpleRate = parseFloat(document.getElementById('cfg-simple-rate').value) || 0;
+            persistData();
+            renderAll();
+            showToast("Ceník uložen");
+        }
+
+        function exportCSV() {
+            let csv = "Datum;VT;NT;Poznamka\n";
+            readings.forEach(r => { csv += `${r.date};${r.vt};${r.nt};"${r.note || ''}"\n`; });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+            a.download = "elektrotracker_cez_d45d.csv";
+            a.click();
+        }
+
+        function resetToDefaultData() {
+            readings = [...DEFAULT_READINGS];
+            settings = { ...DEFAULT_SETTINGS };
+            persistData();
+            populateSettingsUI();
+            renderAll();
+            showToast("Obnovena výchozí data (2023–2027)");
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+            document.getElementById(`view-${tabName}`).classList.add('active');
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.classList.add('text-cez-orange');
+                    btn.classList.remove('text-slate-500', 'dark:text-slate-400');
+                } else {
+                    btn.classList.remove('text-cez-orange');
+                    btn.classList.add('text-slate-500', 'dark:text-slate-400');
+                }
+            });
+            if (tabName === 'charts') setTimeout(renderCharts, 50);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function toggleTheme() {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('et_theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            if (document.getElementById('view-charts').classList.contains('active')) renderCharts();
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('opacity-0');
+            setTimeout(() => t.classList.add('opacity-0'), 2500);
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
+    <!-- Apple iOS Web App Meta -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ElektroTracker">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+                    colors: {
+                        cez: {
+                            orange: '#F26522',
+                            dark: '#D45215',
+                            light: '#FFF0E8',
+                            slate: '#1E293B',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: calc(84px + env(safe-area-inset-bottom));
+        }
+        .ios-blur {
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        .tab-bar {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .view-section {
+            display: none;
+            animation: fadeIn 0.2s ease-out;
+        }
+        .view-section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .loader {
+            border: 3px solid rgba(242, 101, 34, 0.2);
+            border-radius: 50%;
+            border-top: 3px solid #F26522;
+            width: 26px;
+            height: 26px;
+            animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+    <!-- Horní lišta -->
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 ios-blur border-b border-slate-200/80 dark:border-slate-800 px-4 py-3 flex items-center justify-between max-w-3xl mx-auto w-full">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-cez-orange flex items-center justify-center shadow-md shadow-cez-orange/30 text-white">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+            <div>
+                <h1 class="text-base font-bold leading-tight tracking-tight">ElektroTracker</h1>
+                <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">ČEZ D45d • 3×25 A</p>
+            </div>
+        </div>
+        <button onclick="toggleTheme()" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition active:scale-95" title="Tmavý/Světlý režim">
+            <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            <svg class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </button>
+    </header>
+
+    <main class="max-w-3xl mx-auto px-4 pt-4 pb-6">
+
+        <!-- ================= ZÁLOŽKA 1: PŘEHLED ================= -->
+        <section id="view-dashboard" class="view-section active space-y-4">
+            
+            <!-- Karta posledního odečtu -->
+            <div class="bg-gradient-to-br from-slate-900 to-slate-800 dark:from-slate-800 dark:to-slate-900 text-white rounded-3xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-36 h-36 bg-cez-orange/25 rounded-full blur-2xl"></div>
+                <div class="flex justify-between items-start mb-4 relative z-10">
+                    <div>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] font-medium text-orange-200 mb-1">
+                            <span class="w-2 h-2 rounded-full bg-cez-orange"></span>
+                            Poslední odečet
+                        </span>
+                        <h2 id="dash-last-date" class="text-xl font-extrabold">01.01.2027</h2>
+                    </div>
+                    <button onclick="switchTab('add')" class="bg-cez-orange hover:bg-cez-dark text-white text-xs font-semibold px-3.5 py-2 rounded-full shadow-md shadow-cez-orange/30 flex items-center gap-1.5 transition active:scale-95">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        Vyfotit
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 relative z-10">
+                    <div class="bg-white/10 rounded-2xl p-3.5 border border-white/10">
+                        <div class="text-xs text-slate-300 font-medium mb-1">VT (Vysoký / T1)</div>
+                        <div class="text-2xl font-extrabold tracking-tight" id="dash-last-vt">4 161 <span class="text-xs font-normal text-slate-300">kWh</span></div>
+                    </div>
+                    <div class="bg-sky-500/20 rounded-2xl p-3.5 border border-sky-400/20">
+                        <div class="text-xs text-sky-200 font-medium mb-1">NT (Nízký / T2)</div>
+                        <div class="text-2xl font-extrabold tracking-tight text-white" id="dash-last-nt">24 622 <span class="text-xs font-normal text-sky-200">kWh</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Karta spotřeby za poslední měsíc -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Poslední měsíc (<span id="dash-last-month-period">–</span>)</div>
+                    <div class="text-lg font-extrabold mt-0.5"><span id="dash-last-month-kwh">0</span> kWh <span class="text-xs font-medium text-slate-500" id="dash-last-month-split"></span></div>
+                </div>
+                <div class="text-right">
+                    <div class="text-base font-extrabold text-cez-orange" id="dash-last-month-cost">0 Kč</div>
+                    <div class="text-[11px] text-slate-400" id="dash-last-month-note"></div>
+                </div>
+            </div>
+
+            <!-- Roční spotřeba 2026 & Odhad vyúčtování -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Spotřeba 2026</div>
+                    <div class="text-2xl font-extrabold" id="dash-2026-kwh">2 563 <span class="text-xs font-medium text-slate-500">kWh</span></div>
+                    <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 flex justify-between">
+                        <span>VT: <strong id="dash-2026-vt" class="text-slate-700 dark:text-slate-300">351</strong></span>
+                        <span>NT: <strong id="dash-2026-nt" class="text-sky-600 dark:text-sky-400">2 212</strong></span>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Odhad ceny 2026</div>
+                    <div class="text-2xl font-extrabold text-cez-orange" id="dash-2026-cost">0 <span class="text-xs font-medium text-slate-500">Kč</span></div>
+                    <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 truncate" id="dash-mode-badge">
+                        Reálný ČEZ D45d
+                    </div>
+                </div>
+            </div>
+
+            <!-- Meziroční porovnání 2023-2026 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h3 class="text-sm font-bold mb-3">Meziroční přehled (2023–2026)</h3>
+                <div id="dash-years-list" class="space-y-2.5 text-sm">
+                    <!-- Generováno JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ZÁLOŽKA 2: ODEČET & AI ================= -->
+        <section id="view-add" class="view-section space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h2 class="text-lg font-bold mb-1">Nový odečet & AI skener</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Vyfoťte displej elektroměru pro automatické přečtení hodnot VT (T1) a NT (T2) nebo je zadejte ručně.</p>
+
+                <!-- AI Skener -->
+                <div class="mb-5">
+                    <label class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-cez-orange/50 rounded-2xl cursor-pointer bg-orange-50/50 dark:bg-cez-orange/10 hover:bg-orange-50 transition relative overflow-hidden">
+                        <div class="flex flex-col items-center justify-center px-4 text-center">
+                            <div class="w-11 h-11 rounded-full bg-cez-orange/15 text-cez-orange flex items-center justify-center mb-2">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            </div>
+                            <span class="text-sm font-bold text-cez-orange">Vyfotit / nahrát elektroměr</span>
+                            <span class="text-[11px] text-slate-500 mt-0.5">Gemini AI automaticky vyčte VT a NT</span>
+                        </div>
+                        <img id="scan-preview" class="hidden absolute inset-0 w-full h-full object-cover opacity-25" alt="Náhled">
+                        <div id="scan-loading" class="hidden absolute inset-0 bg-white/85 dark:bg-slate-900/85 flex-col items-center justify-center z-10">
+                            <div class="loader mb-2"></div>
+                            <span class="text-xs font-semibold">Čtu hodnoty z fotky...</span>
+                        </div>
+                        <input id="meterPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(event)">
+                    </label>
+                    <div id="scan-status" class="hidden mt-2 text-xs p-2.5 rounded-xl font-medium"></div>
+                </div>
+
+                <!-- Formulář pro ruční zadání -->
+                <form id="readingForm" onsubmit="saveReading(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Datum odečtu</label>
+                        <input type="date" id="inputDate" required class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-cez-orange">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">VT / Vysoký (T1)</label>
+                            <input type="number" id="inputVT" required min="0" step="1" placeholder="např. 4195" oninput="updateLiveDelta()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-base font-bold focus:outline-none focus:ring-2 focus:ring-cez-orange">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-sky-600 dark:text-sky-400 mb-1">NT / Nízký (T2)</label>
+                            <input type="number" id="inputNT" required min="0" step="1" placeholder="např. 24780" oninput="updateLiveDelta()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-base font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        </div>
+                    </div>
+
+                    <!-- Živý náhled rozdílu -->
+                    <div id="liveDeltaBox" class="hidden bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5">
+                        <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+                            <span>Spotřeba od posledního odečtu</span>
+                            <span id="liveDeltaPrevDate"></span>
+                        </div>
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-sm font-bold"><span id="liveDeltaVT">+0</span> VT + <span id="liveDeltaNT" class="text-sky-600 dark:text-sky-400">+0</span> NT kWh</span>
+                            <span class="text-base font-extrabold text-cez-orange" id="liveDeltaCost">0 Kč</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Poznámka (volitelné)</label>
+                        <input type="text" id="inputNote" placeholder="např. boiler, 1/2 boiler..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-cez-orange">
+                        <div class="flex gap-2 mt-2">
+                            <button type="button" onclick="document.getElementById('inputNote').value='boiler'" class="px-2.5 py-1 text-[11px] font-medium bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300 rounded-lg">🔥 boiler</button>
+                            <button type="button" onclick="document.getElementById('inputNote').value='1/2 boiler'" class="px-2.5 py-1 text-[11px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 rounded-lg">1/2 boiler</button>
+                            <button type="button" onclick="document.getElementById('inputNote').value=''" class="px-2.5 py-1 text-[11px] font-medium bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 rounded-lg">Vymazat</button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full bg-cez-orange hover:bg-cez-dark text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-cez-orange/25 transition active:scale-98">
+                        Uložit odečet do databáze
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ================= ZÁLOŽKA 3: GRAFY & PREDIKCE ================= -->
+        <section id="view-charts" class="view-section space-y-4">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button onclick="setChartYear('2026')" data-year="2026" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-bold bg-cez-orange text-white shadow-sm whitespace-nowrap">2026</button>
+                <button onclick="setChartYear('2025')" data-year="2025" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">2025</button>
+                <button onclick="setChartYear('2024')" data-year="2024" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">2024</button>
+                <button onclick="setChartYear('2023')" data-year="2023" class="chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">2023</button>
+            </div>
+
+            <!-- (a) Skládaný sloupcový graf VT + NT -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-sm font-bold">Měsíční spotřeba VT + NT (kWh)</h3>
+                    <span class="text-[11px] text-slate-500 font-medium" id="chart-year-label">2026</span>
+                </div>
+                <div class="relative h-60 w-full">
+                    <canvas id="consumptionChart"></canvas>
+                </div>
+            </div>
+
+            <!-- (b) Roční porovnání 2023-2026 + Predikce 2027 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between items-center mb-3">
+                    <div>
+                        <h3 class="text-sm font-bold">Porovnání 2023–2026 + Predikce 2027</h3>
+                        <p class="text-[11px] text-slate-500">Na základě sezónních průměrů</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-xs font-extrabold text-cez-orange" id="pred-2027-cost">0 Kč</div>
+                        <div class="text-[10px] text-slate-500" id="pred-2027-kwh">0 kWh</div>
+                    </div>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </div>
+
+            <!-- (c) Náklady v Kč -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h3 class="text-sm font-bold mb-3">Měsíční náklady v Kč (<span id="cost-year-label">2026</span>)</h3>
+                <div class="relative h-56 w-full">
+                    <canvas id="costChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ZÁLOŽKA 4: HISTORIE & CENÍK ================= -->
+        <section id="view-settings" class="view-section space-y-4">
+            
+            <!-- Technické údaje (Můj ČEZ) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800">
+                <h3 class="text-xs font-bold text-cez-orange uppercase tracking-wider mb-2.5">Technické údaje (Můj ČEZ)</h3>
+                <div class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">EAN</span><span class="font-mono font-semibold">859182400405304357</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Sazba</span><span class="font-semibold">D45d – Přímotop</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Jistič</span><span class="font-semibold">3×25 A</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Číslo elektroměru</span><span class="font-mono font-semibold">1770386112</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Dodavatel</span><span class="font-semibold">ČEZ Prodej</span></div>
+                    <div class="py-2 flex justify-between"><span class="text-slate-500">Distributor</span><span class="font-semibold">ČEZ Distribuce</span></div>
+                </div>
+            </div>
+
+            <!-- Ceník ČEZ D45d -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/70 dark:border-slate-800 space-y-3">
+                <h3 class="text-sm font-bold">Ceník ČEZ D45d (editovatelný)</h3>
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="mode-exact" onclick="setPriceMode('exact')" class="p-2.5 rounded-xl border-2 text-left transition">
+                        <div class="text-xs font-bold">Reálný ČEZ D45d</div>
+                        <div class="text-[10px] text-slate-500">VT/NT + POZE + stálé</div>
+                    </button>
+                    <button type="button" id="mode-simple" onclick="setPriceMode('simple')" class="p-2.5 rounded-xl border-2 text-left transition">
+                        <div class="text-xs font-bold">Zjednodušený</div>
+                        <div class="text-[10px] text-slate-500">Jednotná cena (Excel)</div>
+                    </button>
+                </div>
+
+                <div id="exactPriceFields" class="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">VT (Kč/kWh)</label>
+                        <input type="number" step="0.01" id="cfg-vt" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">NT (Kč/kWh)</label>
+                        <input type="number" step="0.01" id="cfg-nt" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">POZE (Kč/kWh)</label>
+                        <input type="number" step="0.01" id="cfg-poze" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">Stálé (Kč/měs.)</label>
+                        <input type="number" step="1" id="cfg-fixed" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                    </div>
+                </div>
+
+                <div id="simplePriceFields" class="hidden pt-1">
+                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Jednotná cena VT i NT (Kč/kWh)</label>
+                    <input type="number" step="0.1" id="cfg-simple-rate" onchange="saveSettings()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-bold">
+                </div>
+            </div>
+
+            <!-- Akce a export -->
+            <div class="flex gap-2">
+                <button onclick="exportCSV()" class="flex-1 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs py-3 rounded-xl shadow-sm transition active:scale-98">
+                    Exportovat do CSV (Excel)
+                </button>
+                <button onclick="resetToDefaultData()" class="px-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-red-500 font-semibold text-xs py-3 rounded-xl">
+                    Obnovit data
+                </button>
+            </div>
+
+            <!-- Historie odečtů (tabulka) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/70 dark:border-slate-800 overflow-hidden">
+                <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
+                    <h3 class="text-sm font-bold">Historie odečtů</h3>
+                    <span class="text-xs text-slate-500" id="history-count">0 záznamů</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 font-semibold">
+                            <tr>
+                                <th class="px-3 py-2.5">Datum</th>
+                                <th class="px-2 py-2.5">VT</th>
+                                <th class="px-2 py-2.5">NT</th>
+                                <th class="px-2 py-2.5">Δ kWh</th>
+                                <th class="px-2 py-2.5 text-right">Akce</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                            <!-- Generováno JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Spodní iOS navigační lišta (4 záložky) -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-slate-900/90 ios-blur border-t border-slate-200/80 dark:border-slate-800 tab-bar">
+        <div class="max-w-3xl mx-auto grid grid-cols-4 h-16">
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn flex flex-col items-center justify-center gap-1 text-cez-orange">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                <span class="text-[10px] font-semibold">Přehled</span>
+            </button>
+            <button onclick="switchTab('add')" data-tab="add" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <span class="text-[10px] font-semibold">Odečet & AI</span>
+            </button>
+            <button onclick="switchTab('charts')" data-tab="charts" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                <span class="text-[10px] font-semibold">Grafy</span>
+            </button>
+            <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="text-[10px] font-semibold">Historie & Ceník</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Notifikační toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+    <script>
+        // ============================================================
+        // PŘEDVYPLNĚNÁ HISTORICKÁ DATA (2023–2027)
+        // ============================================================
+        const DEFAULT_READINGS = [
+            { date: "2023-01-01", vt: 2786, nt: 15837, note: "" },
+            { date: "2023-02-01", vt: 2813, nt: 15958, note: "" },
+            { date: "2023-02-28", vt: 2843, nt: 16080, note: "" },
+            { date: "2023-03-31", vt: 2875, nt: 16221, note: "" },
+            { date: "2023-04-30", vt: 2906, nt: 16367, note: "" },
+            { date: "2023-05-31", vt: 2925, nt: 16549, note: "boiler" },
+            { date: "2023-06-30", vt: 2949, nt: 16813, note: "boiler" },
+            { date: "2023-08-01", vt: 2980, nt: 17114, note: "boiler" },
+            { date: "2023-09-01", vt: 3008, nt: 17385, note: "boiler" },
+            { date: "2023-10-02", vt: 3031, nt: 17652, note: "boiler" },
+            { date: "2023-11-01", vt: 3055, nt: 17776, note: "" },
+            { date: "2023-12-01", vt: 3084, nt: 17911, note: "2dny boiler" },
+            { date: "2024-01-01", vt: 3127, nt: 18068, note: "" },
+            { date: "2024-01-31", vt: 3154, nt: 18201, note: "" },
+            { date: "2024-03-01", vt: 3184, nt: 18325, note: "" },
+            { date: "2024-03-31", vt: 3216, nt: 18474, note: "nemoc" },
+            { date: "2024-04-30", vt: 3245, nt: 18598, note: "duben" },
+            { date: "2024-06-01", vt: 3274, nt: 18722, note: "" },
+            { date: "2024-07-01", vt: 3300, nt: 19055, note: "boiler červen" },
+            { date: "2024-08-01", vt: 3326, nt: 19388, note: "boiler červenec" },
+            { date: "2024-09-01", vt: 3353, nt: 19721, note: "boiler" },
+            { date: "2024-10-01", vt: 3382, nt: 19937, note: "boiler 1/2" },
+            { date: "2024-11-03", vt: 3420, nt: 20064, note: "" },
+            { date: "2024-12-01", vt: 3443, nt: 20174, note: "" },
+            { date: "2024-12-31", vt: 3475, nt: 20307, note: "" },
+            { date: "2025-02-03", vt: 3509, nt: 20444, note: "" },
+            { date: "2025-03-01", vt: 3530, nt: 20546, note: "" },
+            { date: "2025-04-02", vt: 3562, nt: 20662, note: "" },
+            { date: "2025-05-05", vt: 3584, nt: 20773, note: "" },
+            { date: "2025-06-03", vt: 3602, nt: 20856, note: "" },
+            { date: "2025-07-01", vt: 3625, nt: 21120, note: "boiler" },
+            { date: "2025-08-01", vt: 3656, nt: 21423, note: "boiler" },
+            { date: "2025-09-03", vt: 3686, nt: 21794, note: "boiler" },
+            { date: "2025-10-02", vt: 3714, nt: 21991, note: "1/2 boiler" },
+            { date: "2025-11-01", vt: 3747, nt: 22122, note: "" },
+            { date: "2025-12-01", vt: 3776, nt: 22246, note: "" },
+            { date: "2025-12-31", vt: 3810, nt: 22410, note: "" },
+            { date: "2026-02-01", vt: 3843, nt: 22557, note: "" },
+            { date: "2026-03-08", vt: 3885, nt: 22715, note: "" },
+            { date: "2026-04-01", vt: 3908, nt: 22819, note: "" },
+            { date: "2026-05-02", vt: 3939, nt: 22956, note: "" },
+            { date: "2026-06-01", vt: 3965, nt: 23121, note: "1/2 boiler" },
+            { date: "2026-07-02", vt: 3987, nt: 23397, note: "boiler" },
+            { date: "2026-08-01", vt: 4009, nt: 23653, note: "boiler" },
+            { date: "2026-09-01", vt: 4029, nt: 23903, note: "boiler" },
+            { date: "2026-10-01", vt: 4058, nt: 24136, note: "1/2 boiler" },
+            { date: "2026-11-05", vt: 4090, nt: 24311, note: "" },
+            { date: "2026-12-04", vt: 4125, nt: 24450, note: "" },
+            { date: "2027-01-01", vt: 4161, nt: 24622, note: "" }
+        ];
+
+        const DEFAULT_SETTINGS = {
+            mode: 'exact', // 'exact' (Reálný ČEZ D45d) nebo 'simple' (9 Kč/kWh)
+            vtPrice: 5.73,
+            ntPrice: 4.70,
+            poze: 0.60,
+            fixedMonthly: 899,
+            simpleRate: 9.0
+        };
+
+        const MONTH_NAMES = ['Led', 'Úno', 'Bře', 'Dub', 'Kvě', 'Čvn', 'Čvc', 'Srp', 'Zář', 'Říj', 'Lis', 'Pro'];
+        let readings = [];
+        let settings = {};
+        let selectedChartYear = '2026';
+        let chartInstances = { consumption: null, comparison: null, cost: null };
+
+        function initApp() {
+            if (localStorage.getItem('et_theme') === 'dark') {
+                document.documentElement.classList.add('dark');
+            }
+            const savedSettings = localStorage.getItem('et_v2_settings');
+            settings = savedSettings ? { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) } : { ...DEFAULT_SETTINGS };
+
+            const savedReadings = localStorage.getItem('et_v2_readings');
+            readings = savedReadings ? JSON.parse(savedReadings) : [...DEFAULT_READINGS];
+            sortReadings();
+
+            document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+            populateSettingsUI();
+            renderAll();
+        }
+
+        function sortReadings() {
+            readings.sort((a, b) => new Date(a.date) - new Date(b.date));
+        }
+
+        function persistData() {
+            localStorage.setItem('et_v2_readings', JSON.stringify(readings));
+            localStorage.setItem('et_v2_settings', JSON.stringify(settings));
+        }
+
+        function calculateCost(dVt, dNt, includeFixed = true) {
+            if (settings.mode === 'simple') {
+                return (dVt + dNt) * settings.simpleRate;
+            }
+            const energy = dVt * settings.vtPrice + dNt * settings.ntPrice + (dVt + dNt) * settings.poze;
+            return energy + (includeFixed ? settings.fixedMonthly : 0);
+        }
+
+        function getComputedIntervals() {
+            const intervals = [];
+            for (let i = 1; i < readings.length; i++) {
+                const prev = readings[i - 1];
+                const curr = readings[i];
+                const dVt = Math.max(0, curr.vt - prev.vt);
+                const dNt = Math.max(0, curr.nt - prev.nt);
+                
+                const dObj = new Date(curr.date);
+                let targetMonth = dObj.getMonth();
+                let targetYear = dObj.getFullYear();
+                if (dObj.getDate() <= 10) {
+                    targetMonth -= 1;
+                    if (targetMonth < 0) {
+                        targetMonth = 11;
+                        targetYear -= 1;
+                    }
+                }
+                intervals.push({
+                    index: i,
+                    prevDate: prev.date,
+                    date: curr.date,
+                    vt: curr.vt,
+                    nt: curr.nt,
+                    dVt,
+                    dNt,
+                    totalKwh: dVt + dNt,
+                    cost: calculateCost(dVt, dNt, true),
+                    note: curr.note || '',
+                    targetYear,
+                    targetMonth
+                });
+            }
+            return intervals;
+        }
+
+        function getForecast2027() {
+            const intervals = getComputedIntervals();
+            return MONTH_NAMES.map((name, m) => {
+                const same = intervals.filter(x => x.targetMonth === m && x.targetYear >= 2023 && x.targetYear <= 2026);
+                const avgVt = same.length ? same.reduce((s, x) => s + x.dVt, 0) / same.length : 28;
+                const avgNt = same.length ? same.reduce((s, x) => s + x.dNt, 0) / same.length : 150;
+                const rVt = Math.round(avgVt);
+                const rNt = Math.round(avgNt);
+                return { month: m, name, vt: rVt, nt: rNt, total: rVt + rNt, cost: Math.round(calculateCost(rVt, rNt, true)) };
+            });
+        }
+
+        function formatCzDate(isoStr) {
+            const p = isoStr.split('-');
+            return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : isoStr;
+        }
+
+        function formatNum(num) {
+            return Math.round(num).toLocaleString('cs-CZ');
+        }
+
+        function renderAll() {
+            renderDashboard();
+            renderHistoryTable();
+            if (document.getElementById('view-charts').classList.contains('active')) {
+                renderCharts();
+            }
+        }
+
+        function renderDashboard() {
+            if (readings.length === 0) return;
+            const last = readings[readings.length - 1];
+            document.getElementById('dash-last-date').textContent = formatCzDate(last.date);
+            document.getElementById('dash-last-vt').innerHTML = `${formatNum(last.vt)} <span class="text-xs font-normal text-slate-300">kWh</span>`;
+            document.getElementById('dash-last-nt').innerHTML = `${formatNum(last.nt)} <span class="text-xs font-normal text-sky-200">kWh</span>`;
+
+            const intervals = getComputedIntervals();
+            if (intervals.length > 0) {
+                const lm = intervals[intervals.length - 1];
+                document.getElementById('dash-last-month-period').textContent = `${formatCzDate(lm.prevDate)} – ${formatCzDate(lm.date)}`;
+                document.getElementById('dash-last-month-kwh').textContent = formatNum(lm.totalKwh);
+                document.getElementById('dash-last-month-split').textContent = `(${lm.dVt} VT + ${lm.dNt} NT)`;
+                document.getElementById('dash-last-month-cost').textContent = `${formatNum(lm.cost)} Kč`;
+                document.getElementById('dash-last-month-note').textContent = lm.note ? `Pozn.: ${lm.note}` : '';
+            }
+
+            const getYearTotals = (yr) => {
+                const arr = intervals.filter(x => x.targetYear === yr);
+                const vt = arr.reduce((s, x) => s + x.dVt, 0);
+                const nt = arr.reduce((s, x) => s + x.dNt, 0);
+                const fixed = settings.mode === 'exact' ? settings.fixedMonthly * arr.length : 0;
+                const cost = calculateCost(vt, nt, false) + fixed;
+                return { vt, nt, total: vt + nt, cost };
+            };
+
+            const y26 = getYearTotals(2026);
+            document.getElementById('dash-2026-kwh').innerHTML = `${formatNum(y26.total)} <span class="text-xs font-medium text-slate-500">kWh</span>`;
+            document.getElementById('dash-2026-vt').textContent = formatNum(y26.vt);
+            document.getElementById('dash-2026-nt').textContent = formatNum(y26.nt);
+            document.getElementById('dash-2026-cost').innerHTML = `${formatNum(y26.cost)} <span class="text-xs font-medium text-slate-500">Kč</span>`;
+            document.getElementById('dash-mode-badge').textContent = settings.mode === 'exact' ? 'Reálný ČEZ D45d' : `Zjednodušený (${settings.simpleRate} Kč/kWh)`;
+
+            const yearsHtml = [2026, 2025, 2024, 2023].map(yr => {
+                const t = getYearTotals(yr);
+                const pct = Math.min(100, Math.round((t.total / 2800) * 100));
+                return `
+                <div>
+                    <div class="flex justify-between items-center text-xs mb-1">
+                        <span class="font-bold">${yr}</span>
+                        <span class="text-slate-500"><strong>${formatNum(t.total)} kWh</strong> (${t.vt} VT / ${t.nt} NT)</span>
+                        <span class="font-bold text-cez-orange">${formatNum(t.cost)} Kč</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div class="h-full ${yr === 2026 ? 'bg-cez-orange' : 'bg-sky-500'} rounded-full" style="width:${pct}%"></div>
+                    </div>
+                </div>`;
+            }).join('');
+            document.getElementById('dash-years-list').innerHTML = yearsHtml;
+        }
+
+        function renderHistoryTable() {
+            const intervals = getComputedIntervals().reverse();
+            document.getElementById('history-count').textContent = `${readings.length} záznamů`;
+            const tbody = document.getElementById('history-tbody');
+            tbody.innerHTML = intervals.map(it => `
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td class="px-3 py-2.5 font-medium whitespace-nowrap">
+                        ${formatCzDate(it.date)}
+                        ${it.note ? `<div class="text-[10px] text-cez-orange font-semibold">${it.note}</div>` : ''}
+                    </td>
+                    <td class="px-2 py-2.5 font-mono">${it.vt}</td>
+                    <td class="px-2 py-2.5 font-mono text-sky-600 dark:text-sky-400">${it.nt}</td>
+                    <td class="px-2 py-2.5 font-semibold">+${it.totalKwh}</td>
+                    <td class="px-2 py-2.5 text-right">
+                        <button onclick="deleteReading(${it.index})" class="text-red-500 hover:text-red-700 font-semibold text-[11px]">Smazat</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function setChartYear(year) {
+            selectedChartYear = year;
+            document.getElementById('chart-year-label').textContent = year;
+            document.getElementById('cost-year-label').textContent = year;
+            document.querySelectorAll('.chart-year-btn').forEach(btn => {
+                btn.className = btn.dataset.year === year
+                    ? "chart-year-btn px-4 py-1.5 rounded-full text-xs font-bold bg-cez-orange text-white shadow-sm whitespace-nowrap"
+                    : "chart-year-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap";
+            });
+            renderCharts();
+        }
+
+        function renderCharts() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? 'rgba(148,163,184,0.1)' : 'rgba(148,163,184,0.2)';
+            const intervals = getComputedIntervals();
+            const yr = parseInt(selectedChartYear);
+
+            const vtData = [], ntData = [], costData = [];
+            for (let m = 0; m < 12; m++) {
+                const found = intervals.find(x => x.targetYear === yr && x.targetMonth === m);
+                vtData.push(found ? found.dVt : 0);
+                ntData.push(found ? found.dNt : 0);
+                costData.push(found ? Math.round(found.cost) : 0);
+            }
+
+            if (chartInstances.consumption) chartInstances.consumption.destroy();
+            chartInstances.consumption = new Chart(document.getElementById('consumptionChart'), {
+                type: 'bar',
+                data: {
+                    labels: MONTH_NAMES,
+                    datasets: [
+                        { label: 'VT (kWh)', data: vtData, backgroundColor: '#475569', borderRadius: 4 },
+                        { label: 'NT (kWh)', data: ntData, backgroundColor: '#0284C7', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+                        y: { stacked: true, ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                    },
+                    plugins: { legend: { labels: { color: textColor, boxWidth: 12, font: { size: 11 } } } }
+                }
+            });
+
+            const getSeries = (y) => MONTH_NAMES.map((_, m) => {
+                const f = intervals.find(x => x.targetYear === y && x.targetMonth === m);
+                return f ? f.totalKwh : null;
+            });
+            const f27 = getForecast2027();
+            document.getElementById('pred-2027-kwh').textContent = `${formatNum(f27.reduce((s, x) => s + x.total, 0))} kWh`;
+            document.getElementById('pred-2027-cost').textContent = `${formatNum(f27.reduce((s, x) => s + x.cost, 0))} Kč`;
+
+            if (chartInstances.comparison) chartInstances.comparison.destroy();
+            chartInstances.comparison = new Chart(document.getElementById('comparisonChart'), {
+                type: 'line',
+                data: {
+                    labels: MONTH_NAMES,
+                    datasets: [
+                        { label: '2023', data: getSeries(2023), borderColor: '#94a3b8', borderWidth: 1.5, tension: 0.3, pointRadius: 2 },
+                        { label: '2024', data: getSeries(2024), borderColor: '#10b981', borderWidth: 1.5, tension: 0.3, pointRadius: 2 },
+                        { label: '2025', data: getSeries(2025), borderColor: '#0284C7', borderWidth: 2, tension: 0.3, pointRadius: 2 },
+                        { label: '2026', data: getSeries(2026), borderColor: '#F26522', borderWidth: 3, tension: 0.3, pointRadius: 3 },
+                        { label: 'Predikce 2027', data: f27.map(x => x.total), borderColor: isDark ? '#fff' : '#0f172a', borderDash: [5, 5], borderWidth: 2, tension: 0.3, pointRadius: 2 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+                        y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                    },
+                    plugins: { legend: { labels: { color: textColor, boxWidth: 10, font: { size: 10 } } } }
+                }
+            });
+
+            if (chartInstances.cost) chartInstances.cost.destroy();
+            chartInstances.cost = new Chart(document.getElementById('costChart'), {
+                type: 'bar',
+                data: {
+                    labels: MONTH_NAMES,
+                    datasets: [{ label: 'Kč', data: costData, backgroundColor: 'rgba(242,101,34,0.85)', borderRadius: 6 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+                        y: { ticks: { color: textColor, font: { size: 10 } }, grid: { color: gridColor } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        async function handlePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const preview = document.getElementById('scan-preview');
+            const loading = document.getElementById('scan-loading');
+            const status = document.getElementById('scan-status');
+
+            const reader = new FileReader();
+            reader.onload = async function (e) {
+                preview.src = e.target.result;
+                preview.classList.remove('hidden');
+                loading.classList.remove('hidden');
+                loading.classList.add('flex');
+                status.classList.add('hidden');
+
+                const base64Data = e.target.result.split(',')[1];
+                try {
+                    const apiKey = ""; // Canvas runtime doplní klíč
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                    const payload = {
+                        contents: [{
+                            role: "user",
+                            parts: [
+                                { text: "Přečti z fotografie elektroměru číselné stavy pro vysoký tarif VT (T1 / 1.8.1) a nízký tarif NT (T2 / 1.8.2). Vrať pouze JSON objekt ve tvaru {\"vt\": 4161, \"nt\": 24622}." },
+                                { inlineData: { mimeType: file.type || 'image/jpeg', data: base64Data } }
+                            ]
+                        }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    };
+                    const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    const result = await res.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (text) {
+                        const parsed = JSON.parse(text);
+                        if (parsed.vt) document.getElementById('inputVT').value = Math.round(parsed.vt);
+                        if (parsed.nt) document.getElementById('inputNT').value = Math.round(parsed.nt);
+                        updateLiveDelta();
+                        status.className = "mt-2 text-xs p-2.5 rounded-xl font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300";
+                        status.textContent = `✅ Načteno: VT ${parsed.vt || '?'}, NT ${parsed.nt || '?'}. Zkontrolujte a uložte.`;
+                    } else { throw new Error("Empty"); }
+                } catch {
+                    status.className = "mt-2 text-xs p-2.5 rounded-xl font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300";
+                    status.textContent = "⚠️ Nepodařilo se automaticky přečíst hodnoty. Zadejte je prosím ručně.";
+                } finally {
+                    loading.classList.add('hidden');
+                    loading.classList.remove('flex');
+                    status.classList.remove('hidden');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateLiveDelta() {
+            const vtVal = parseInt(document.getElementById('inputVT').value);
+            const ntVal = parseInt(document.getElementById('inputNT').value);
+            const box = document.getElementById('liveDeltaBox');
+            if (isNaN(vtVal) || isNaN(ntVal) || readings.length === 0) {
+                box.classList.add('hidden');
+                return;
+            }
+            const last = readings[readings.length - 1];
+            const dVt = Math.max(0, vtVal - last.vt);
+            const dNt = Math.max(0, ntVal - last.nt);
+            document.getElementById('liveDeltaPrevDate').textContent = `od ${formatCzDate(last.date)}`;
+            document.getElementById('liveDeltaVT').textContent = `+${dVt}`;
+            document.getElementById('liveDeltaNT').textContent = `+${dNt}`;
+            document.getElementById('liveDeltaCost').textContent = `${formatNum(calculateCost(dVt, dNt, true))} Kč`;
+            box.classList.remove('hidden');
+        }
+
+        function saveReading(e) {
+            e.preventDefault();
+            readings.push({
+                date: document.getElementById('inputDate').value,
+                vt: parseInt(document.getElementById('inputVT').value),
+                nt: parseInt(document.getElementById('inputNT').value),
+                note: document.getElementById('inputNote').value.trim()
+            });
+            sortReadings();
+            persistData();
+            document.getElementById('readingForm').reset();
+            document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('liveDeltaBox').classList.add('hidden');
+            document.getElementById('scan-preview').classList.add('hidden');
+            document.getElementById('scan-status').classList.add('hidden');
+            renderAll();
+            switchTab('dashboard');
+            showToast("Odečet byl uložen");
+        }
+
+        function deleteReading(idx) {
+            readings.splice(idx, 1);
+            persistData();
+            renderAll();
+            showToast("Záznam smazán");
+        }
+
+        function populateSettingsUI() {
+            document.getElementById('cfg-vt').value = settings.vtPrice;
+            document.getElementById('cfg-nt').value = settings.ntPrice;
+            document.getElementById('cfg-poze').value = settings.poze;
+            document.getElementById('cfg-fixed').value = settings.fixedMonthly;
+            document.getElementById('cfg-simple-rate').value = settings.simpleRate;
+            updatePriceModeButtons();
+        }
+
+        function setPriceMode(mode) {
+            settings.mode = mode;
+            persistData();
+            updatePriceModeButtons();
+            renderAll();
+        }
+
+        function updatePriceModeButtons() {
+            const isExact = settings.mode === 'exact';
+            document.getElementById('mode-exact').className = isExact ? "p-2.5 rounded-xl border-2 border-cez-orange bg-orange-50/50 dark:bg-cez-orange/10 text-left transition" : "p-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-left transition";
+            document.getElementById('mode-simple').className = !isExact ? "p-2.5 rounded-xl border-2 border-cez-orange bg-orange-50/50 dark:bg-cez-orange/10 text-left transition" : "p-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-left transition";
+            document.getElementById('exactPriceFields').classList.toggle('hidden', !isExact);
+            document.getElementById('simplePriceFields').classList.toggle('hidden', isExact);
+        }
+
+        function saveSettings() {
+            settings.vtPrice = parseFloat(document.getElementById('cfg-vt').value) || 0;
+            settings.ntPrice = parseFloat(document.getElementById('cfg-nt').value) || 0;
+            settings.poze = parseFloat(document.getElementById('cfg-poze').value) || 0;
+            settings.fixedMonthly = parseFloat(document.getElementById('cfg-fixed').value) || 0;
+            settings.simpleRate = parseFloat(document.getElementById('cfg-simple-rate').value) || 0;
+            persistData();
+            renderAll();
+            showToast("Ceník uložen");
+        }
+
+        function exportCSV() {
+            let csv = "Datum;VT;NT;Poznamka\n";
+            readings.forEach(r => { csv += `${r.date};${r.vt};${r.nt};"${r.note || ''}"\n`; });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+            a.download = "elektrotracker_cez_d45d.csv";
+            a.click();
+        }
+
+        function resetToDefaultData() {
+            readings = [...DEFAULT_READINGS];
+            settings = { ...DEFAULT_SETTINGS };
+            persistData();
+            populateSettingsUI();
+            renderAll();
+            showToast("Obnovena výchozí data (2023–2027)");
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+            document.getElementById(`view-${tabName}`).classList.add('active');
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.classList.add('text-cez-orange');
+                    btn.classList.remove('text-slate-500', 'dark:text-slate-400');
+                } else {
+                    btn.classList.remove('text-cez-orange');
+                    btn.classList.add('text-slate-500', 'dark:text-slate-400');
+                }
+            });
+            if (tabName === 'charts') setTimeout(renderCharts, 50);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function toggleTheme() {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('et_theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            if (document.getElementById('view-charts').classList.contains('active')) renderCharts();
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('opacity-0');
+            setTimeout(() => t.classList.add('opacity-0'), 2500);
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
