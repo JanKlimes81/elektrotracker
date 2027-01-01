@@ -105,7 +105,8 @@
         </div>
         <div>
           <label class="text-xs font-semibold text-gray-600">Poznámka (volitelné)</label>
-          <input id="inputNote" type="text" placeholder="např. boiler" class="w-full mt-1 p-2.5 border rounded-xl bg-gray-50" />
+          <input id="inputNote" type="text" oninput="renderNotePresets()" placeholder="např. boiler" class="w-full mt-1 p-2.5 border rounded-xl bg-gray-50" />
+          <div id="notePresets" class="flex flex-wrap gap-1.5 mt-2"></div>
         </div>
         <button type="button" onclick="saveNewReading()" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-xl shadow">
           Uložit přímo na GitHub
@@ -205,6 +206,59 @@
     const MONTH_LABELS = ["Led", "Úno", "Bře", "Dub", "Kvě", "Čer", "Čvc", "Srp", "Zář", "Říj", "Lis", "Pro"];
     const YEAR_COLORS = ["#64748b", "#2563eb", "#ea580c", "#16a34a", "#9333ea", "#dc2626"];
 
+    const NOTE_ICONS = [
+      { match: /boiler/i, icon: "🔥" },
+      { match: /nemoc/i, icon: "🤒" },
+      { match: /dovolen|odjezd/i, icon: "✈️" },
+      { match: /topen|přímotop|krb/i, icon: "🌡️" },
+      { match: /oprava|servis/i, icon: "🛠️" }
+    ];
+
+    function getNoteIcon(note) {
+      const found = NOTE_ICONS.find(x => x.match.test(note));
+      return found ? found.icon : "📝";
+    }
+
+    function getFrequentNotes() {
+      const counts = new Map();
+      const defaults = ["boiler", "1/2 boiler", "nemoc", "2dny boiler"];
+      defaults.forEach(n => counts.set(n, 0.1));
+
+      (appData?.readings || []).forEach(row => {
+        const raw = (row.note || "").trim();
+        if (!raw) return;
+        counts.set(raw, (counts.get(raw) || 0) + 1);
+      });
+
+      return Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([label]) => label);
+    }
+
+    function renderNotePresets() {
+      const container = document.getElementById("notePresets");
+      const current = document.getElementById("inputNote").value.trim();
+      const notes = getFrequentNotes();
+      container.innerHTML = "";
+
+      notes.forEach(note => {
+        const active = current.toLowerCase() === note.toLowerCase();
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = active
+          ? "px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-600 text-white shadow-sm"
+          : "px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700 hover:bg-gray-200";
+        btn.textContent = `${getNoteIcon(note)} ${note}`;
+        btn.onclick = () => {
+          const input = document.getElementById("inputNote");
+          input.value = active ? "" : note;
+          renderNotePresets();
+        };
+        container.appendChild(btn);
+      });
+    }
+
     let appData = null;
     let fileSha = null;
     let photoDataUrl = null;
@@ -220,6 +274,7 @@
         nav.classList.toggle("tab-active", t === name);
         nav.classList.toggle("text-gray-500", t !== name);
       });
+      if (name === "add") renderNotePresets();
       if (appData) renderCharts();
     }
 
@@ -323,6 +378,7 @@
         console.warn(e);
       }
       renderUI();
+      renderNotePresets();
       renderCharts();
     }
 
@@ -363,7 +419,8 @@
       r.slice().reverse().forEach(row => {
         const tr = document.createElement("tr");
         tr.className = "border-b border-gray-100";
-        tr.innerHTML = `<td class="py-1.5">${row.date}</td><td>${row.vt}</td><td>${row.nt}</td><td class="text-gray-500">${row.note || ""}</td>`;
+        const noteText = row.note ? `${getNoteIcon(row.note)} ${row.note}` : "";
+        tr.innerHTML = `<td class="py-1.5">${row.date}</td><td>${row.vt}</td><td>${row.nt}</td><td class="text-gray-500">${noteText}</td>`;
         tbody.appendChild(tr);
       });
     }
@@ -520,6 +577,7 @@
         document.getElementById("inputVT").value = "";
         document.getElementById("inputNT").value = "";
         document.getElementById("inputNote").value = "";
+        renderNotePresets();
         renderUI();
         renderCharts();
       } catch (e) {
