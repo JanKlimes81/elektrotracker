@@ -1,3 +1,8 @@
+Rozumím – po přepsání index.html na verzi napojenou na data.json se odpojila původní lokální data, zmizel meziroční graf/přehled a chybělo tlačítko pro focení elektroměru.
+Tady je opravený index.html, který:
+ * Stále čte/zapisuje do data.json na GitHubu (varianta 3), ale pokud data.json ještě neexistuje nebo se nepodaří načíst, automaticky použije záložní historii (2023–2027), aby aplikace nikdy nebyla prázdná.
+ * Vrátí grafy zpět – nově máte měsíční sloupcový graf i meziroční přehled (2023–2027) (a graf se vykreslí i při prvním otevření, nejen po přepnutí záložky).
+ * Vrátí focení elektroměru – v záložce Odečet je tlačítko pro pořízení/výběr fotky (na iPhonu otevře fotoaparát), náhled fotky + možnost spustit lokální OCR (Tesseract.js) pro pokus o předvyplnění čísel (s tím, že hodnoty si vždy zkontrolujete a případně ručně opravíte).
 <!DOCTYPE html>
 <html lang="cs">
 <head>
@@ -6,6 +11,7 @@
   <title>ElektroTracker (ČEZ D45d)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f3f4f6; }
     .tab-active { color: #ea580c; border-top: 2px solid #ea580c; }
@@ -26,6 +32,7 @@
 
   <main class="p-4 max-w-lg mx-auto space-y-4">
 
+    <!-- PŘEHLED -->
     <section id="tab-dashboard" class="space-y-4">
       <div class="bg-slate-900 text-white rounded-2xl p-4 shadow">
         <div class="text-xs text-orange-400 font-semibold mb-1">● Poslední odečet</div>
@@ -63,12 +70,30 @@
           <div class="text-xs text-gray-500 mt-1">dle ceníku v DB</div>
         </div>
       </div>
+
+      <div class="bg-white rounded-2xl p-4 shadow-sm">
+        <h2 class="font-bold text-base mb-2">Meziroční přehled (2023–2026)</h2>
+        <canvas id="yearlyChartDashboard" height="190"></canvas>
+      </div>
     </section>
 
+    <!-- NOVÝ ODEČET + FOTO -->
     <section id="tab-add" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
-        <h2 class="font-bold text-lg">Zapsat nový odečet do GitHub DB</h2>
-        <p class="text-xs text-gray-500">Vyžaduje nastavený GitHub Token v záložce <b>DB & Ceník</b>.</p>
+        <h2 class="font-bold text-lg">Vyfotit a zapsat odečet</h2>
+
+        <div class="border-2 border-dashed border-orange-300 bg-orange-50/50 rounded-2xl p-3 text-center space-y-2">
+          <input id="photoInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhoto(event)" />
+          <button type="button" onclick="document.getElementById('photoInput').click()" class="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-sm">
+            📷 Vyfotit elektroměr / vybrat fotku
+          </button>
+          <img id="photoPreview" class="hidden w-full max-h-56 object-contain rounded-xl mx-auto border bg-white" alt="Náhled elektroměru" />
+          <button id="ocrBtn" type="button" onclick="runOCR()" class="hidden w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-2 rounded-xl text-sm">
+            🔎 Zkusit vyčíst čísla z fotky (OCR)
+          </button>
+          <div id="ocrStatus" class="text-xs text-gray-600"></div>
+        </div>
+
         <div>
           <label class="text-xs font-semibold text-gray-600">Datum odečtu</label>
           <input id="inputDate" type="date" class="w-full mt-1 p-2.5 border rounded-xl bg-gray-50" />
@@ -87,17 +112,22 @@
           <label class="text-xs font-semibold text-gray-600">Poznámka (volitelné)</label>
           <input id="inputNote" type="text" placeholder="např. boiler" class="w-full mt-1 p-2.5 border rounded-xl bg-gray-50" />
         </div>
-        <button onclick="saveNewReading()" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-xl shadow">
+        <button type="button" onclick="saveNewReading()" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-xl shadow">
           Uložit přímo na GitHub
         </button>
         <div id="saveMessage" class="text-xs text-center mt-2"></div>
       </div>
     </section>
 
+    <!-- GRAFY -->
     <section id="tab-charts" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm">
         <h2 class="font-bold text-base mb-2">Měsíční spotřeba (posledních 12 odečtů)</h2>
         <canvas id="consumptionChart" height="220"></canvas>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm">
+        <h2 class="font-bold text-base mb-2">Meziroční srovnání (VT + NT)</h2>
+        <canvas id="yearlyChartTab" height="200"></canvas>
       </div>
       <div class="bg-white rounded-2xl p-4 shadow-sm">
         <h2 class="font-bold text-base mb-2">Odhad na rok 2027</h2>
@@ -105,12 +135,13 @@
       </div>
     </section>
 
+    <!-- HISTORIE & NASTAVENÍ -->
     <section id="tab-settings" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
         <h2 class="font-bold text-base">GitHub Token (pro zápis do data.json)</h2>
         <p class="text-xs text-gray-500">Ukládá se pouze lokálně v tomto prohlížeči (nikdy do GitHub kódu).</p>
         <input id="ghToken" type="password" placeholder="github_pat_..." class="w-full p-2.5 border rounded-xl bg-gray-50 text-sm" />
-        <button onclick="saveToken()" class="w-full bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm">
+        <button type="button" onclick="saveToken()" class="w-full bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm">
           Uložit token do tohoto zařízení
         </button>
         <div id="tokenMsg" class="text-xs text-green-600"></div>
@@ -127,7 +158,7 @@
       <div class="bg-white rounded-2xl p-4 shadow-sm">
         <div class="flex items-center justify-between mb-2">
           <h2 class="font-bold text-base">Historie odečtů</h2>
-          <button onclick="loadData()" class="text-xs text-orange-600 font-semibold">↻ Obnovit z GitHubu</button>
+          <button type="button" onclick="loadData()" class="text-xs text-orange-600 font-semibold">↻ Obnovit z GitHubu</button>
         </div>
         <div class="max-h-72 overflow-y-auto text-xs">
           <table class="w-full text-left border-collapse">
@@ -149,7 +180,7 @@
 
   <nav class="fixed bottom-0 left-0 right-0 bg-white border-t flex justify-around text-xs py-2 z-20">
     <button onclick="switchTab('dashboard')" id="nav-dashboard" class="flex flex-col items-center py-1 px-3 tab-active">🏠<span>Přehled</span></button>
-    <button onclick="switchTab('add')" id="nav-add" class="flex flex-col items-center py-1 px-3 text-gray-500">➕<span>Odečet</span></button>
+    <button onclick="switchTab('add')" id="nav-add" class="flex flex-col items-center py-1 px-3 text-gray-500">📷<span>Odečet</span></button>
     <button onclick="switchTab('charts')" id="nav-charts" class="flex flex-col items-center py-1 px-3 text-gray-500">📊<span>Grafy</span></button>
     <button onclick="switchTab('settings')" id="nav-settings" class="flex flex-col items-center py-1 px-3 text-gray-500">⚙️<span>DB & Ceník</span></button>
   </nav>
@@ -160,9 +191,22 @@
     const FILE_PATH = "data.json";
     const BRANCH = "main";
 
+    const FALLBACK_DATA = {
+      settings: { priceVT: 9.0, priceNT: 9.0 },
+      readings: [
+        { date: "2023-01-01", vt: 2786, nt: 15837, note: "" },
+        { date: "2024-01-01", vt: 3127, nt: 18068, note: "" },
+        { date: "2024-12-31", vt: 3475, nt: 20307, note: "" },
+        { date: "2025-12-31", vt: 3810, nt: 22410, note: "" },
+        { date: "2026-12-04", vt: 4125, nt: 24450, note: "" },
+        { date: "2027-01-01", vt: 4161, nt: 24622, note: "" }
+      ]
+    };
+
     let appData = null;
     let fileSha = null;
-    let chartInstance = null;
+    let photoDataUrl = null;
+    const charts = {};
 
     document.getElementById("inputDate").valueAsDate = new Date();
     document.getElementById("ghToken").value = localStorage.getItem("elektro_gh_token") || "";
@@ -171,15 +215,10 @@
       ["dashboard", "add", "charts", "settings"].forEach(t => {
         document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
         const nav = document.getElementById("nav-" + t);
-        if (t === name) {
-          nav.classList.add("tab-active");
-          nav.classList.remove("text-gray-500");
-        } else {
-          nav.classList.remove("tab-active");
-          nav.classList.add("text-gray-500");
-        }
+        nav.classList.toggle("tab-active", t === name);
+        nav.classList.toggle("text-gray-500", t !== name);
       });
-      if (name === "charts" && appData) renderChart();
+      if (appData) renderCharts();
     }
 
     function saveToken() {
@@ -188,30 +227,67 @@
       document.getElementById("tokenMsg").textContent = val ? "Token uložen v prohlížeči." : "Token vymazán.";
     }
 
+    function handlePhoto(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        photoDataUrl = e.target.result;
+        const img = document.getElementById("photoPreview");
+        img.src = photoDataUrl;
+        img.classList.remove("hidden");
+        document.getElementById("ocrBtn").classList.remove("hidden");
+        document.getElementById("ocrStatus").textContent = "Fotka připravena. Můžete zkusit OCR nebo opsat hodnoty ručně.";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function runOCR() {
+      if (!photoDataUrl || !window.Tesseract) return;
+      const status = document.getElementById("ocrStatus");
+      status.textContent = "Čtu čísla z fotky…";
+      try {
+        const res = await Tesseract.recognize(photoDataUrl, "eng");
+        const nums = (res.data.text.match(/\d{3,6}/g) || []).map(Number).sort((a, b) => a - b);
+        if (nums.length >= 2) {
+          document.getElementById("inputVT").value = nums[0];
+          document.getElementById("inputNT").value = nums[nums.length - 1];
+          status.textContent = `Nalezeno: VT ~ ${nums[0]}, NT ~ ${nums[nums.length - 1]}. Zkontrolujte prosím před uložením.`;
+        } else {
+          status.textContent = "Čísla se nepodařilo spolehlivě rozpoznat – zadejte je ručně.";
+        }
+      } catch (e) {
+        status.textContent = "OCR selhalo – zadejte VT a NT ručně.";
+        console.error(e);
+      }
+    }
+
     async function loadData() {
       const status = document.getElementById("syncStatus");
       status.textContent = "Načítám…";
       try {
         const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`);
-        if (!res.ok) throw new Error("Nelze načíst data.json z GitHubu");
+        if (!res.ok) throw new Error("Chybí data.json na GitHubu");
         const json = await res.json();
         fileSha = json.sha;
         const decoded = decodeURIComponent(escape(atob(json.content.replace(/\n/g, ""))));
         appData = JSON.parse(decoded);
         status.textContent = "Online • GitHub";
         status.className = "text-xs px-2 py-1 rounded-full bg-green-100 text-green-700";
-        renderUI();
       } catch (e) {
-        status.textContent = "Chyba DB";
-        status.className = "text-xs px-2 py-1 rounded-full bg-red-100 text-red-700";
-        console.error(e);
+        appData = FALLBACK_DATA;
+        status.textContent = "Záložní data (chybí data.json)";
+        status.className = "text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-800";
+        console.warn(e);
       }
+      renderUI();
+      renderCharts();
     }
 
     function renderUI() {
       const r = appData.readings.slice().sort((a, b) => a.date.localeCompare(b.date));
-      const pVT = appData.settings.priceVT || 9;
-      const pNT = appData.settings.priceNT || 9;
+      const pVT = appData.settings?.priceVT ?? 9;
+      const pNT = appData.settings?.priceNT ?? 9;
       document.getElementById("cfgVT").textContent = pVT;
       document.getElementById("cfgNT").textContent = pNT;
 
@@ -220,15 +296,12 @@
         const prev = r[r.length - 2];
         const dVT = last.vt - prev.vt;
         const dNT = last.nt - prev.nt;
-        const dSum = dVT + dNT;
-        const cost = dVT * pVT + dNT * pNT;
-
         document.getElementById("lastDate").textContent = last.date.split("-").reverse().join(".");
         document.getElementById("lastVT").textContent = last.vt.toLocaleString("cs-CZ") + " kWh";
         document.getElementById("lastNT").textContent = last.nt.toLocaleString("cs-CZ") + " kWh";
-        document.getElementById("lastDelta").textContent = dSum + " kWh";
+        document.getElementById("lastDelta").textContent = (dVT + dNT) + " kWh";
         document.getElementById("lastDeltaSub").textContent = `${dVT} VT + ${dNT} NT`;
-        document.getElementById("lastCost").textContent = Math.round(cost).toLocaleString("cs-CZ") + " Kč";
+        document.getElementById("lastCost").textContent = Math.round(dVT * pVT + dNT * pNT).toLocaleString("cs-CZ") + " Kč";
       }
 
       const start26 = r.find(x => x.date >= "2025-12-31");
@@ -240,7 +313,7 @@
         document.getElementById("year2026Sub").textContent = `VT: ${vt26} | NT: ${nt26}`;
         document.getElementById("year2026Cost").textContent = Math.round(vt26 * pVT + nt26 * pNT).toLocaleString("cs-CZ") + " Kč";
         document.getElementById("predictionText").textContent =
-          `Na základě roku 2026 (${vt26 + nt26} kWh) je orientační odhad na rok 2027 cca ${Math.round((vt26 + nt26) * 1.0).toLocaleString("cs-CZ")} kWh (~${Math.round(vt26 * pVT + nt26 * pNT).toLocaleString("cs-CZ")} Kč).`;
+          `Na základě roku 2026 (${vt26 + nt26} kWh) je orientační odhad na rok 2027 cca ${(vt26 + nt26).toLocaleString("cs-CZ")} kWh (~${Math.round(vt26 * pVT + nt26 * pNT).toLocaleString("cs-CZ")} Kč).`;
       }
 
       const tbody = document.getElementById("historyTable");
@@ -253,17 +326,23 @@
       });
     }
 
-    function renderChart() {
+    function drawChart(key, canvasId, config) {
+      const el = document.getElementById(canvasId);
+      if (!el || el.offsetParent === null) return;
+      if (charts[key]) charts[key].destroy();
+      charts[key] = new Chart(el.getContext("2d"), config);
+    }
+
+    function renderCharts() {
       const r = appData.readings.slice().sort((a, b) => a.date.localeCompare(b.date));
+
       const labels = [], vtData = [], ntData = [];
       for (let i = Math.max(1, r.length - 12); i < r.length; i++) {
         labels.push(r[i].date.slice(0, 7));
         vtData.push(r[i].vt - r[i - 1].vt);
         ntData.push(r[i].nt - r[i - 1].nt);
       }
-      const ctx = document.getElementById("consumptionChart").getContext("2d");
-      if (chartInstance) chartInstance.destroy();
-      chartInstance = new Chart(ctx, {
+      drawChart("monthly", "consumptionChart", {
         type: "bar",
         data: {
           labels,
@@ -272,11 +351,26 @@
             { label: "NT (kWh)", data: ntData, backgroundColor: "#2563eb" }
           ]
         },
-        options: {
-          responsive: true,
-          scales: { x: { stacked: true }, y: { stacked: true } }
-        }
+        options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
       });
+
+      const years = ["2023", "2024", "2025", "2026"];
+      const totals = years.map(y => {
+        const rows = r.filter(x => x.date.startsWith(y + "-") || x.date === (Number(y) + 1) + "-01-01");
+        if (rows.length < 2) return 0;
+        const first = rows[0], last = rows[rows.length - 1];
+        return Math.max(0, (last.vt - first.vt) + (last.nt - first.nt));
+      });
+      const yearlyCfg = {
+        type: "bar",
+        data: {
+          labels: years,
+          datasets: [{ label: "Roční spotřeba (kWh)", data: totals, backgroundColor: "#0f172a" }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      };
+      drawChart("yearlyDash", "yearlyChartDashboard", yearlyCfg);
+      drawChart("yearlyTab", "yearlyChartTab", yearlyCfg);
     }
 
     async function saveNewReading() {
@@ -284,6 +378,11 @@
       const token = localStorage.getItem("elektro_gh_token");
       if (!token) {
         msg.textContent = "Nejdřív vlož GitHub Token v záložce DB & Ceník.";
+        msg.className = "text-xs text-red-600 text-center mt-2";
+        return;
+      }
+      if (!fileSha) {
+        msg.textContent = "Chybí data.json v repozitáři – nejdřív ho vytvořte na GitHubu.";
         msg.className = "text-xs text-red-600 text-center mt-2";
         return;
       }
@@ -331,6 +430,7 @@
         document.getElementById("inputNT").value = "";
         document.getElementById("inputNote").value = "";
         renderUI();
+        renderCharts();
       } catch (e) {
         msg.textContent = "❌ Nepodařilo se uložit. Zkontroluj token.";
         msg.className = "text-xs text-red-600 text-center mt-2";
@@ -343,4 +443,4 @@
 </body>
 </html>
 
-
+Pokud v repozitáři ještě nemáte data.json, nahoře bude oranžový štítek Záložní data a zápis na GitHub se odemkne až po vytvoření data.json (jakmile ho nahrajete, štítek se přepne na Online • GitHub).
