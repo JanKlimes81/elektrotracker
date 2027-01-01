@@ -244,19 +244,59 @@
       reader.readAsDataURL(file);
     }
 
+    function getCroppedDisplayCanvas(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const sx = Math.round(img.width * 0.22);
+          const sy = Math.round(img.height * 0.28);
+          const sw = Math.round(img.width * 0.56);
+          const sh = Math.round(img.height * 0.18);
+
+          const canvas = document.createElement("canvas");
+          canvas.width = sw * 2;
+          canvas.height = sh * 2;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imageData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const greenBoost = d[i + 1] * 1.4 - (d[i] + d[i + 2]) * 0.4;
+            const v = greenBoost > 60 ? 0 : 255;
+            d[i] = d[i + 1] = d[i + 2] = v;
+          }
+          ctx.putImageData(imageData, 0, 0);
+          resolve(canvas);
+        };
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
     async function runOCR() {
       if (!photoDataUrl || !window.Tesseract) return;
       const status = document.getElementById("ocrStatus");
-      status.textContent = "Čtu čísla z fotky…";
+      status.textContent = "Ořezávám displej a zkouším OCR…";
       try {
-        const res = await Tesseract.recognize(photoDataUrl, "eng");
-        const nums = (res.data.text.match(/\d{3,6}/g) || []).map(Number).sort((a, b) => a - b);
-        if (nums.length >= 2) {
-          document.getElementById("inputVT").value = nums[0];
-          document.getElementById("inputNT").value = nums[nums.length - 1];
-          status.textContent = `Nalezeno: VT ~ ${nums[0]}, NT ~ ${nums[nums.length - 1]}. Zkontrolujte prosím před uložením.`;
+        const canvas = await getCroppedDisplayCanvas(photoDataUrl);
+        const res = await Tesseract.recognize(canvas, "eng", {
+          tessedit_char_whitelist: "0123456789"
+        });
+        const blocked = new Set([50, 230, 400, 1000, 10000]);
+        const candidates = (res.data.text.match(/\d{3,6}/g) || [])
+          .map(Number)
+          .filter(n => !blocked.has(n));
+
+        const lastReading = appData?.readings?.slice().sort((a, b) => a.date.localeCompare(b.date)).pop();
+        const expectedVT = lastReading?.vt ?? 4161;
+
+        if (candidates.length) {
+          candidates.sort((a, b) => Math.abs(a - expectedVT) - Math.abs(b - expectedVT));
+          document.getElementById("inputVT").value = candidates[0];
+          status.textContent = `Návrh VT: ${candidates[0]} (z výřezu LCD). NT zadejte ručně a vše zkontrolujte.`;
         } else {
-          status.textContent = "Čísla se nepodařilo spolehlivě rozpoznat – zadejte je ručně.";
+          status.textContent = "Displej se nepodařilo přečíst – zadejte VT a NT ručně.";
         }
       } catch (e) {
         status.textContent = "OCR selhalo – zadejte VT a NT ručně.";
@@ -338,7 +378,6 @@
     function renderCharts() {
       const r = appData.readings.slice().sort((a, b) => a.date.localeCompare(b.date));
 
-      // Lineární graf: roky 2023–2026, přiřazení podle středu intervalu, normalizace na 30 dní
       const TARGET_YEARS = ["2023", "2024", "2025", "2026"];
       const byYear = Object.fromEntries(TARGET_YEARS.map(y => [y, Array(12).fill(null)]));
 
@@ -388,7 +427,6 @@
         }
       });
 
-      // Posledních 12 odečtů (VT + NT)
       const labels = [], vtData = [], ntData = [];
       for (let i = Math.max(1, r.length - 12); i < r.length; i++) {
         labels.push(r[i].date.slice(0, 7));
@@ -407,7 +445,6 @@
         options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
       });
 
-      // Meziroční přehled
       const years = ["2023", "2024", "2025", "2026"];
       const totals = years.map(y => {
         const rows = r.filter(x => x.date.startsWith(y + "-") || x.date === (Number(y) + 1) + "-01-01");
