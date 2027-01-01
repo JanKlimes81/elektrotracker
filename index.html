@@ -117,6 +117,10 @@
     <!-- GRAFY -->
     <section id="tab-charts" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm">
+        <h2 class="font-bold text-base mb-2">Porovnání měsíců napříč roky (kWh)</h2>
+        <canvas id="monthlyByYearChart" height="240"></canvas>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm">
         <h2 class="font-bold text-base mb-2">Měsíční spotřeba (posledních 12 odečtů)</h2>
         <canvas id="consumptionChart" height="220"></canvas>
       </div>
@@ -197,6 +201,9 @@
         { date: "2027-01-01", vt: 4161, nt: 24622, note: "" }
       ]
     };
+
+    const MONTH_LABELS = ["Led", "Úno", "Bře", "Dub", "Kvě", "Čer", "Čvc", "Srp", "Zář", "Říj", "Lis", "Pro"];
+    const YEAR_COLORS = ["#64748b", "#2563eb", "#ea580c", "#16a34a", "#9333ea", "#dc2626"];
 
     let appData = null;
     let fileSha = null;
@@ -331,6 +338,49 @@
     function renderCharts() {
       const r = appData.readings.slice().sort((a, b) => a.date.localeCompare(b.date));
 
+      // Lineární graf: každý rok jedna přímka (X = měsíce 1..12, Y = spotřeba VT+NT)
+      const byYear = {};
+      for (let i = 1; i < r.length; i++) {
+        const year = r[i].date.slice(0, 4);
+        const monthIdx = parseInt(r[i].date.slice(5, 7), 10) - 1;
+        if (monthIdx < 0 || monthIdx > 11) continue;
+        const delta = Math.max(0, (r[i].vt - r[i - 1].vt) + (r[i].nt - r[i - 1].nt));
+        if (!byYear[year]) byYear[year] = Array(12).fill(null);
+        byYear[year][monthIdx] = (byYear[year][monthIdx] ?? 0) + delta;
+      }
+
+      const sortedYears = Object.keys(byYear).sort();
+      const lineDatasets = sortedYears.map((year, idx) => {
+        const color = YEAR_COLORS[idx % YEAR_COLORS.length];
+        return {
+          type: "line",
+          label: year,
+          data: byYear[year],
+          borderColor: color,
+          backgroundColor: color,
+          tension: 0.25,
+          spanGaps: true,
+          pointRadius: 3
+        };
+      });
+
+      drawChart("monthlyByYear", "monthlyByYearChart", {
+        type: "line",
+        data: {
+          labels: MONTH_LABELS,
+          datasets: lineDatasets
+        },
+        options: {
+          responsive: true,
+          interaction: { mode: "index", intersect: false },
+          scales: {
+            x: { title: { display: true, text: "Měsíc" } },
+            y: { beginAtZero: true, title: { display: true, text: "Spotřeba (kWh)" } }
+          }
+        }
+      });
+
+      // Posledních 12 odečtů (VT + NT)
       const labels = [], vtData = [], ntData = [];
       for (let i = Math.max(1, r.length - 12); i < r.length; i++) {
         labels.push(r[i].date.slice(0, 7));
@@ -349,6 +399,7 @@
         options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
       });
 
+      // Meziroční přehled
       const years = ["2023", "2024", "2025", "2026"];
       const totals = years.map(y => {
         const rows = r.filter(x => x.date.startsWith(y + "-") || x.date === (Number(y) + 1) + "-01-01");
