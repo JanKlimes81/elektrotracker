@@ -117,7 +117,7 @@
     <!-- GRAFY -->
     <section id="tab-charts" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm">
-        <h2 class="font-bold text-base mb-2">Porovnání měsíců napříč roky (kWh)</h2>
+        <h2 class="font-bold text-base mb-2">Porovnání měsíců napříč roky (kWh / 30 dní)</h2>
         <canvas id="monthlyByYearChart" height="240"></canvas>
       </div>
       <div class="bg-white rounded-2xl p-4 shadow-sm">
@@ -338,19 +338,27 @@
     function renderCharts() {
       const r = appData.readings.slice().sort((a, b) => a.date.localeCompare(b.date));
 
-      // Lineární graf: každý rok jedna přímka (X = měsíce 1..12, Y = spotřeba VT+NT)
-      const byYear = {};
+      // Lineární graf: roky 2023–2026, přiřazení podle středu intervalu, normalizace na 30 dní
+      const TARGET_YEARS = ["2023", "2024", "2025", "2026"];
+      const byYear = Object.fromEntries(TARGET_YEARS.map(y => [y, Array(12).fill(null)]));
+
       for (let i = 1; i < r.length; i++) {
-        const year = r[i].date.slice(0, 4);
-        const monthIdx = parseInt(r[i].date.slice(5, 7), 10) - 1;
-        if (monthIdx < 0 || monthIdx > 11) continue;
-        const delta = Math.max(0, (r[i].vt - r[i - 1].vt) + (r[i].nt - r[i - 1].nt));
-        if (!byYear[year]) byYear[year] = Array(12).fill(null);
-        byYear[year][monthIdx] = (byYear[year][monthIdx] ?? 0) + delta;
+        const prevDate = new Date(r[i - 1].date + "T00:00:00");
+        const currDate = new Date(r[i].date + "T00:00:00");
+        const days = Math.max(1, (currDate - prevDate) / 86400000);
+
+        const midDate = new Date((prevDate.getTime() + currDate.getTime()) / 2);
+        const year = String(midDate.getFullYear());
+        if (!byYear[year]) continue;
+
+        const monthIdx = midDate.getMonth();
+        const rawDelta = Math.max(0, (r[i].vt - r[i - 1].vt) + (r[i].nt - r[i - 1].nt));
+        const normalized30d = Math.round((rawDelta / days) * 30);
+
+        byYear[year][monthIdx] = (byYear[year][monthIdx] ?? 0) + normalized30d;
       }
 
-      const sortedYears = Object.keys(byYear).sort();
-      const lineDatasets = sortedYears.map((year, idx) => {
+      const lineDatasets = TARGET_YEARS.map((year, idx) => {
         const color = YEAR_COLORS[idx % YEAR_COLORS.length];
         return {
           type: "line",
@@ -358,8 +366,8 @@
           data: byYear[year],
           borderColor: color,
           backgroundColor: color,
-          tension: 0.25,
-          spanGaps: true,
+          tension: 0.2,
+          spanGaps: false,
           pointRadius: 3
         };
       });
@@ -375,7 +383,7 @@
           interaction: { mode: "index", intersect: false },
           scales: {
             x: { title: { display: true, text: "Měsíc" } },
-            y: { beginAtZero: true, title: { display: true, text: "Spotřeba (kWh)" } }
+            y: { beginAtZero: true, title: { display: true, text: "Spotřeba (kWh / 30 dní)" } }
           }
         }
       });
