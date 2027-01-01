@@ -1,8 +1,3 @@
-Rozumím – po přepsání index.html na verzi napojenou na data.json se odpojila původní lokální data, zmizel meziroční graf/přehled a chybělo tlačítko pro focení elektroměru.
-Tady je opravený index.html, který:
- * Stále čte/zapisuje do data.json na GitHubu (varianta 3), ale pokud data.json ještě neexistuje nebo se nepodaří načíst, automaticky použije záložní historii (2023–2027), aby aplikace nikdy nebyla prázdná.
- * Vrátí grafy zpět – nově máte měsíční sloupcový graf i meziroční přehled (2023–2027) (a graf se vykreslí i při prvním otevření, nejen po přepnutí záložky).
- * Vrátí focení elektroměru – v záložce Odečet je tlačítko pro pořízení/výběr fotky (na iPhonu otevře fotoaparát), náhled fotky + možnost spustit lokální OCR (Tesseract.js) pro pokus o předvyplnění čísel (s tím, že hodnoty si vždy zkontrolujete a případně ručně opravíte).
 <!DOCTYPE html>
 <html lang="cs">
 <head>
@@ -442,5 +437,3 @@ Tady je opravený index.html, který:
   </script>
 </body>
 </html>
-
-Pokud v repozitáři ještě nemáte data.json, nahoře bude oranžový štítek Záložní data a zápis na GitHub se odemkne až po vytvoření data.json (jakmile ho nahrajete, štítek se přepne na Online • GitHub).
