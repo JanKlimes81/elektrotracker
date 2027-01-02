@@ -178,7 +178,7 @@
       </div>
 
       <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-gray-200/70 dark:border-slate-800">
-        <h2 class="font-bold text-base mb-2">Měsíční spotřeba (posledních 12 odečtů)</h2>
+        <h2 class="font-bold text-base mb-2">Měsíční spotřeba (posledních 12 období)</h2>
         <canvas id="consumptionChart" height="220"></canvas>
       </div>
 
@@ -839,12 +839,26 @@
         options: { responsive: true, interaction: { mode: "index", intersect: false }, scales: { x: { title: { display: true, text: "Měsíc" } }, y: { beginAtZero: true, title: { display: true, text: "Spotřeba (kWh / 30 dní)" } } } }
       });
 
-      const labels = [], vtData = [], ntData = [];
-      for (let i = Math.max(1, r.length - 12); i < r.length; i++) {
-        labels.push(r[i].date.slice(0, 7));
-        vtData.push(r[i].vt - r[i - 1].vt);
-        ntData.push(r[i].nt - r[i - 1].nt);
+      // Měsíční spotřeba: štítek podle středu intervalu (odečet 2027-01-01 spadne do 2026-12)
+      const periodBuckets = new Map();
+      for (let i = 1; i < r.length; i++) {
+        const prevDate = new Date(r[i - 1].date + "T00:00:00");
+        const currDate = new Date(r[i].date + "T00:00:00");
+        const midDate = new Date((prevDate.getTime() + currDate.getTime()) / 2);
+        const ym = `${midDate.getFullYear()}-${String(midDate.getMonth() + 1).padStart(2, "0")}`;
+        const dVT = Math.max(0, r[i].vt - r[i - 1].vt);
+        const dNT = Math.max(0, r[i].nt - r[i - 1].nt);
+        const existing = periodBuckets.get(ym) || { vt: 0, nt: 0 };
+        existing.vt += dVT;
+        existing.nt += dNT;
+        periodBuckets.set(ym, existing);
       }
+      const sortedPeriods = Array.from(periodBuckets.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .slice(-12);
+      const labels = sortedPeriods.map(([ym]) => ym);
+      const vtData = sortedPeriods.map(([, v]) => v.vt);
+      const ntData = sortedPeriods.map(([, v]) => v.nt);
       drawChart("monthly", "consumptionChart", {
         type: "bar",
         data: { labels, datasets: [{ label: "VT (kWh)", data: vtData, backgroundColor: "#ea580c" }, { label: "NT (kWh)", data: ntData, backgroundColor: "#2563eb" }] },
