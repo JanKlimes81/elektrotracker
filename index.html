@@ -327,7 +327,6 @@
       return Array.from(years).sort();
     }
 
-    // Vrací skutečnou spotřebu a náklady připadající na jednotlivé roky (bez přelomového odečtu na začátku ledna)
     function computeActualYearlyTotals(readings, years) {
       const totals = Object.fromEntries(years.map(y => [y, { vt: 0, nt: 0, cost: 0, hasRealReading: false }]));
       for (let i = 1; i < readings.length; i++) {
@@ -345,7 +344,6 @@
             totals[currYear].hasRealReading = true;
           }
         } else {
-          // Přelomový odečet (např. 2026-12-04 -> 2027-01-01): přiřadíme do předchozího roku, kde období vzniklo
           if (totals[prevYear]) {
             totals[prevYear].vt += p.dVT;
             totals[prevYear].nt += p.dNT;
@@ -614,7 +612,6 @@
       const r = appData.readings.slice().sort((a, b) => a.date.localeCompare(b.date));
       const years = getAvailableYears(r);
       const currentYear = String(new Date().getFullYear());
-      const prevYear = String(Number(currentYear) - 1);
       const totals = computeActualYearlyTotals(r, years);
 
       document.getElementById("tariffTable").innerHTML = PRICE_SCHEDULE.slice(1).map(t =>
@@ -639,7 +636,6 @@
       document.getElementById("year2026Sub").textContent = cur.hasRealReading ? `VT: ${cur.vt} | NT: ${cur.nt}` : "zatím bez odečtu v roce";
       document.getElementById("year2026Cost").textContent = `${Math.round(cur.cost).toLocaleString("cs-CZ")} Kč`;
 
-      // Odhad na aktuální rok (2027) z váženého průměru předchozích let (2024–2026)
       const histYears = years.filter(y => y < currentYear && y !== "2023");
       const weights = { "2024": 1, "2025": 2, "2026": 3 };
       let sumW = 0, weightedKwh = 0, weightedVT = 0, weightedNT = 0;
@@ -746,27 +742,41 @@
       syncDeltaYearSelectors(allYears);
 
       const currentYear = String(new Date().getFullYear());
-      const prevYear = String(Number(currentYear) - 1);
-      const yoyYears = Array.from(new Set([prevYear, currentYear].filter(y => allYears.includes(y))));
-      if (yoyYears.length < 2 && allYears.length >= 2) {
-        yoyYears.splice(0, yoyYears.length, allYears[allYears.length - 2], allYears[allYears.length - 1]);
-      }
+      const curYNum = Number(currentYear);
+      const yoyYears = [String(curYNum - 2), String(curYNum - 1), currentYear].filter(y => allYears.includes(y));
+      const yoyColors = {
+        [String(curYNum - 2)]: "#64748b",
+        [String(curYNum - 1)]: "#2563eb",
+        [currentYear]: "#ea580c"
+      };
 
       const byYear = getMonthlyNormalizedByYear(r, allYears);
 
-      if (yoyYears.length >= 2) {
-        const [yOld, yNew] = yoyYears;
-        document.getElementById("yoyDashboardTitle").textContent = `Meziroční srovnání (${yNew} vs. ${yOld})`;
+      if (yoyYears.length > 0) {
+        const titleYears = yoyYears.slice().reverse().join(", ");
+        document.getElementById("yoyDashboardTitle").textContent = `Meziroční srovnání (${titleYears})`;
         drawChart("yoyDash", "yoyDashboardChart", {
           type: "line",
           data: {
             labels: MONTH_LABELS,
-            datasets: [
-              { label: yOld, data: byYear[yOld], borderColor: "#94a3b8", backgroundColor: "#94a3b8", tension: 0.25, spanGaps: false, pointRadius: 3 },
-              { label: yNew, data: byYear[yNew], borderColor: "#ea580c", backgroundColor: "#ea580c", tension: 0.25, spanGaps: false, pointRadius: 3.5 }
-            ]
+            datasets: yoyYears.map(year => ({
+              label: year,
+              data: byYear[year],
+              borderColor: yoyColors[year],
+              backgroundColor: yoyColors[year],
+              tension: 0.25,
+              spanGaps: false,
+              pointRadius: year === currentYear ? 3.5 : 3
+            }))
           },
-          options: { responsive: true, interaction: { mode: "index", intersect: false }, scales: { x: { title: { display: true, text: "Měsíc" } }, y: { beginAtZero: true, title: { display: true, text: "Spotřeba (kWh / 30 dní)" } } } }
+          options: {
+            responsive: true,
+            interaction: { mode: "index", intersect: false },
+            scales: {
+              x: { title: { display: true, text: "Měsíc" } },
+              y: { beginAtZero: true, title: { display: true, text: "Spotřeba (kWh / 30 dní)" } }
+            }
+          }
         });
       }
 
