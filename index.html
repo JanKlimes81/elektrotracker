@@ -182,8 +182,14 @@
         <canvas id="consumptionChart" height="220"></canvas>
       </div>
 
-      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-gray-200/70 dark:border-slate-800">
-        <h2 class="font-bold text-base mb-2">Meziroční náklady dle ceníků ČEZ (Kč)</h2>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-gray-200/70 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="yearlyCostTitle" class="font-bold text-base">Meziroční náklady dle ceníků ČEZ (Kč)</h2>
+          <div class="flex items-center bg-gray-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs font-semibold shrink-0">
+            <button type="button" id="yearlyMode-czk" onclick="setYearlyChartMode('czk')" class="px-2.5 py-1 rounded-md bg-orange-600 text-white">Kč</button>
+            <button type="button" id="yearlyMode-mwh" onclick="setYearlyChartMode('mwh')" class="px-2.5 py-1 rounded-md text-gray-600 dark:text-slate-300">MWh</button>
+          </div>
+        </div>
         <canvas id="yearlyCostChart" height="200"></canvas>
       </div>
 
@@ -418,7 +424,20 @@
 
     let appData = null, fileSha = null, photoDataUrl = null, targetTariff = "auto";
     let deltaYearA = null, deltaYearB = null;
+    let yearlyChartMode = "czk";
     const charts = {};
+
+    function setYearlyChartMode(mode) {
+      yearlyChartMode = mode;
+      ["czk", "mwh"].forEach(m => {
+        const btn = document.getElementById("yearlyMode-" + m);
+        if (!btn) return;
+        btn.className = m === mode
+          ? "px-2.5 py-1 rounded-md bg-orange-600 text-white"
+          : "px-2.5 py-1 rounded-md text-gray-600 dark:text-slate-300";
+      });
+      if (appData) renderCharts();
+    }
 
     function applyTheme(isDark) {
       document.documentElement.classList.toggle("dark", isDark);
@@ -833,13 +852,44 @@
       });
 
       const totals = computeActualYearlyTotals(r, allYears);
+      const isMwh = yearlyChartMode === "mwh";
+      const titleEl = document.getElementById("yearlyCostTitle");
+      if (titleEl) {
+        titleEl.textContent = isMwh
+          ? "Meziroční spotřeba (MWh)"
+          : "Meziroční náklady dle ceníků ČEZ (Kč)";
+      }
+
       drawChart("yearlyCost", "yearlyCostChart", {
         type: "bar",
         data: {
           labels: allYears,
-          datasets: [{ label: "Náklady vč. paušálu (Kč)", data: allYears.map(y => Math.round(totals[y]?.cost || 0)), backgroundColor: "#ea580c" }]
+          datasets: [{
+            label: isMwh ? "Spotřeba (MWh)" : "Náklady vč. paušálu (Kč)",
+            data: allYears.map(y => {
+              const t = totals[y];
+              if (!t) return 0;
+              return isMwh
+                ? Number(((t.vt + t.nt) / 1000).toFixed(2))
+                : Math.round(t.cost || 0);
+            }),
+            backgroundColor: isMwh ? "#2563eb" : "#ea580c",
+            borderRadius: 6
+          }]
         },
-        options: { responsive: true, plugins: { legend: { display: false } } }
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => isMwh
+                  ? `${ctx.parsed.y.toFixed(2)} MWh`
+                  : `${ctx.parsed.y.toLocaleString("cs-CZ")} Kč`
+              }
+            }
+          }
+        }
       });
     }
 
