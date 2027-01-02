@@ -54,10 +54,10 @@
 
       <!-- KARTA POSLEDNÍ OBDOBÍ -->
       <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-gray-200/70 dark:border-slate-800 space-y-3">
-        <div class="flex items-baseline justify-between gap-2">
-          <div>
+        <div class="flex items-baseline justify-between gap-2 flex-wrap">
+          <div class="whitespace-nowrap">
             <span class="text-[11px] text-gray-500 dark:text-slate-400 uppercase font-semibold">Opravdový odečet:</span>
-            <span id="lastDelta" class="text-sm font-bold ml-1">-- kWh</span>
+            <span id="lastDelta" class="text-sm font-bold ml-1 whitespace-nowrap">-- kWh</span>
           </div>
           <div id="lastDeltaSub" class="text-[11px] text-gray-500 dark:text-slate-400 whitespace-nowrap">VT: -- • NT: -- • -- dní</div>
         </div>
@@ -65,17 +65,17 @@
         <div id="lastNormCurrent" class="pt-2.5 border-t border-gray-100 dark:border-slate-800 space-y-0.5">
           <div class="text-xs text-gray-500 dark:text-slate-400 font-medium">--</div>
           <div class="flex items-baseline justify-between gap-2">
-            <span class="text-3xl font-extrabold text-orange-600 dark:text-orange-400 tracking-tight">-- kWh</span>
-            <span class="text-sm font-semibold text-gray-600 dark:text-slate-300">-- Kč</span>
+            <span class="text-3xl font-extrabold text-orange-600 dark:text-orange-400 tracking-tight whitespace-nowrap">-- kWh</span>
+            <span class="text-sm font-semibold text-gray-600 dark:text-slate-300 whitespace-nowrap">-- Kč</span>
           </div>
         </div>
 
         <div id="lastNormLastYear" class="pt-2.5 border-t border-gray-100 dark:border-slate-800 space-y-1">
           <div class="flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-slate-400">
             <span>--</span>
-            <span>-- kWh • -- Kč</span>
+            <span class="whitespace-nowrap">-- kWh • -- Kč</span>
           </div>
-          <div class="text-lg font-extrabold">--</div>
+          <div class="text-base font-extrabold whitespace-nowrap">--</div>
         </div>
       </div>
 
@@ -188,7 +188,7 @@
       </div>
 
       <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-gray-200/70 dark:border-slate-800">
-        <h2 id="predictionTitle" class="font-bold text-base mb-2">Odhad na další rok</h2>
+        <h2 id="predictionTitle" class="font-bold text-base mb-2">Odhad na tento rok</h2>
         <p id="predictionText" class="text-sm text-gray-700 dark:text-slate-300">Načítám předpověď…</p>
       </div>
     </section>
@@ -258,7 +258,7 @@
       "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"
     ];
     const MONTH_LABELS = ["Led", "Úno", "Bře", "Dub", "Kvě", "Čer", "Čvc", "Srp", "Zář", "Říj", "Lis", "Pro"];
-    const YEAR_COLORS = ["#64748b", "#2563eb", "#ea580c", "#16a34a", "#9333ea", "#dc2626", "#0891b2", "#ca8a04"];
+    const YEAR_COLORS = ["#64748b", "#2563eb", "#ea580c", "#16a34a", "#9333ea", "#dc2626", "#0891b2", "#ca8a04", "#ec4899"];
     const NOTE_ICONS = [
       { match: /boiler/i, icon: "🔥" },
       { match: /nemoc/i, icon: "🤒" },
@@ -327,6 +327,35 @@
       return Array.from(years).sort();
     }
 
+    // Vrací skutečnou spotřebu a náklady připadající na jednotlivé roky (bez přelomového odečtu na začátku ledna)
+    function computeActualYearlyTotals(readings, years) {
+      const totals = Object.fromEntries(years.map(y => [y, { vt: 0, nt: 0, cost: 0, hasRealReading: false }]));
+      for (let i = 1; i < readings.length; i++) {
+        const prev = readings[i - 1];
+        const curr = readings[i];
+        const prevYear = prev.date.slice(0, 4);
+        const currYear = curr.date.slice(0, 4);
+        const p = calculatePeriodCost(prev, curr);
+
+        if (prevYear === currYear) {
+          if (totals[currYear]) {
+            totals[currYear].vt += p.dVT;
+            totals[currYear].nt += p.dNT;
+            totals[currYear].cost += p.totalCost;
+            totals[currYear].hasRealReading = true;
+          }
+        } else {
+          // Přelomový odečet (např. 2026-12-04 -> 2027-01-01): přiřadíme do předchozího roku, kde období vzniklo
+          if (totals[prevYear]) {
+            totals[prevYear].vt += p.dVT;
+            totals[prevYear].nt += p.dNT;
+            totals[prevYear].cost += p.totalCost;
+          }
+        }
+      }
+      return totals;
+    }
+
     function renderLastPeriodYoY(readings, currentPeriod) {
       const curEl = document.getElementById("lastNormCurrent");
       const lyEl = document.getElementById("lastNormLastYear");
@@ -338,8 +367,8 @@
       curEl.innerHTML = `
         <div class="text-xs text-gray-500 dark:text-slate-400 font-medium">${curMonthName} ${currentPeriod.year}</div>
         <div class="flex items-baseline justify-between gap-2">
-          <span class="text-3xl font-extrabold text-orange-600 dark:text-orange-400 tracking-tight">${curNorm.normKwh.toLocaleString("cs-CZ")} kWh</span>
-          <span class="text-sm font-semibold text-gray-600 dark:text-slate-300">${curNorm.normCost.toLocaleString("cs-CZ")} Kč</span>
+          <span class="text-3xl font-extrabold text-orange-600 dark:text-orange-400 tracking-tight whitespace-nowrap">${curNorm.normKwh.toLocaleString("cs-CZ")} kWh</span>
+          <span class="text-sm font-semibold text-gray-600 dark:text-slate-300 whitespace-nowrap">${curNorm.normCost.toLocaleString("cs-CZ")} Kč</span>
         </div>
       `;
 
@@ -350,9 +379,9 @@
         lyEl.innerHTML = `
           <div class="flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-slate-400">
             <span>--</span>
-            <span>bez srovnatelných dat</span>
+            <span class="whitespace-nowrap">bez srovnatelných dat</span>
           </div>
-          <div class="text-lg font-extrabold text-gray-400">--</div>
+          <div class="text-base font-extrabold text-gray-400">--</div>
         `;
         return;
       }
@@ -371,9 +400,9 @@
       lyEl.innerHTML = `
         <div class="flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-slate-400">
           <span>${lyMonthName} ${ly.year}</span>
-          <span><b>${lyNorm.normKwh.toLocaleString("cs-CZ")} kWh</b> • <b>${lyNorm.normCost.toLocaleString("cs-CZ")} Kč</b></span>
+          <span class="whitespace-nowrap"><b>${lyNorm.normKwh.toLocaleString("cs-CZ")} kWh</b> • <b>${lyNorm.normCost.toLocaleString("cs-CZ")} Kč</b></span>
         </div>
-        <div class="text-lg font-extrabold ${colorClass}">${label}</div>
+        <div class="text-base font-extrabold whitespace-nowrap ${colorClass}">${label}</div>
       `;
     }
 
@@ -586,6 +615,7 @@
       const years = getAvailableYears(r);
       const currentYear = String(new Date().getFullYear());
       const prevYear = String(Number(currentYear) - 1);
+      const totals = computeActualYearlyTotals(r, years);
 
       document.getElementById("tariffTable").innerHTML = PRICE_SCHEDULE.slice(1).map(t =>
         `<div class="flex justify-between"><span>${t.label}</span><b>VT ${t.vt.toFixed(2)} • NT ${t.nt.toFixed(2)} • paušál ${Math.round(t.monthlyFixed)} Kč</b></div>`
@@ -602,32 +632,38 @@
         renderLastPeriodYoY(r, { ...p, prevDate: prev.date, currDate: last.date });
       }
 
-      // Aktuální rok (přibývá automaticky)
-      let vtCur = 0, ntCur = 0, costCur = 0;
-      for (let i = 1; i < r.length; i++) {
-        if (!r[i].date.startsWith(currentYear + "-")) continue;
-        const p = calculatePeriodCost(r[i - 1], r[i]);
-        vtCur += p.dVT; ntCur += p.dNT; costCur += p.totalCost;
-      }
+      const cur = totals[currentYear] || { vt: 0, nt: 0, cost: 0, hasRealReading: false };
       document.getElementById("currentYearKwhTitle").textContent = `Spotřeba ${currentYear}`;
       document.getElementById("currentYearCostTitle").textContent = `Náklady ${currentYear}`;
-      document.getElementById("year2026Kwh").innerHTML = `${(vtCur + ntCur).toLocaleString("cs-CZ")} <span class="text-xs font-medium text-gray-500">kWh</span>`;
-      document.getElementById("year2026Sub").textContent = `VT: ${vtCur} | NT: ${ntCur}`;
-      document.getElementById("year2026Cost").textContent = `${Math.round(costCur).toLocaleString("cs-CZ")} Kč`;
+      document.getElementById("year2026Kwh").innerHTML = `${(cur.vt + cur.nt).toLocaleString("cs-CZ")} <span class="text-xs font-medium text-gray-500">kWh</span>`;
+      document.getElementById("year2026Sub").textContent = cur.hasRealReading ? `VT: ${cur.vt} | NT: ${cur.nt}` : "zatím bez odečtu v roce";
+      document.getElementById("year2026Cost").textContent = `${Math.round(cur.cost).toLocaleString("cs-CZ")} Kč`;
 
-      // Odhad na další rok podle posledního úplného roku (nebo aktuálního)
-      const refYear = years.includes(prevYear) ? prevYear : currentYear;
-      let refKwh = 0, refCost = 0;
-      for (let i = 1; i < r.length; i++) {
-        if (!r[i].date.startsWith(refYear + "-")) continue;
-        const p = calculatePeriodCost(r[i - 1], r[i]);
-        refKwh += p.dVT + p.dNT;
-        refCost += p.totalCost;
-      }
-      const nextYear = String(Number(currentYear) + 1);
-      document.getElementById("predictionTitle").textContent = `Odhad na rok ${nextYear}`;
-      document.getElementById("predictionText").textContent =
-        `Při zachování spotřeby roku ${refYear} (${refKwh.toLocaleString("cs-CZ")} kWh) je orientační roční náklad podle ceníku ČEZ D45d (vč. POZE a paušálu) cca ${Math.round(refCost).toLocaleString("cs-CZ")} Kč.`;
+      // Odhad na aktuální rok (2027) z váženého průměru předchozích let (2024–2026)
+      const histYears = years.filter(y => y < currentYear && y !== "2023");
+      const weights = { "2024": 1, "2025": 2, "2026": 3 };
+      let sumW = 0, weightedKwh = 0, weightedVT = 0, weightedNT = 0;
+      histYears.forEach(y => {
+        const t = totals[y];
+        if (!t) return;
+        const kwh = t.vt + t.nt;
+        if (kwh <= 0) return;
+        const w = weights[y] ?? 1;
+        sumW += w;
+        weightedKwh += kwh * w;
+        weightedVT += t.vt * w;
+        weightedNT += t.nt * w;
+      });
+      const estKwh = sumW > 0 ? Math.round(weightedKwh / sumW) : 0;
+      const estVT = sumW > 0 ? weightedVT / sumW : 0;
+      const estNT = sumW > 0 ? weightedNT / sumW : 0;
+      const tariffCur = getTariffForDate(`${currentYear}-06-01`);
+      const estCost = Math.round(estVT * tariffCur.vt + estNT * tariffCur.nt + tariffCur.monthlyFixed * 12);
+
+      document.getElementById("predictionTitle").textContent = `Odhad na rok ${currentYear}`;
+      document.getElementById("predictionText").textContent = estKwh > 0
+        ? `Podle vývoje předchozích let (vážený průměr ${histYears.join(", ")}) je odhad spotřeby pro ${currentYear} cca ${estKwh.toLocaleString("cs-CZ")} kWh a nákladů dle ceníku ${tariffCur.label} cca ${estCost.toLocaleString("cs-CZ")} Kč. S dalšími odečty v roce ${currentYear} se odhad zpřesní.`
+        : "Zatím není dostatek historických dat pro odhad.";
 
       const tbody = document.getElementById("historyTable");
       tbody.innerHTML = "";
@@ -647,12 +683,13 @@
 
       const currentYear = String(new Date().getFullYear());
       const prevYear = String(Number(currentYear) - 1);
+      const prevPrevYear = String(Number(currentYear) - 2);
 
       if (!deltaYearA || !years.includes(deltaYearA)) {
-        deltaYearA = years.includes(currentYear) ? currentYear : years[years.length - 1];
+        deltaYearA = years.includes(prevYear) ? prevYear : years[years.length - 1];
       }
       if (!deltaYearB || !years.includes(deltaYearB)) {
-        deltaYearB = years.includes(prevYear) ? prevYear : years[Math.max(0, years.length - 2)];
+        deltaYearB = years.includes(prevPrevYear) ? prevPrevYear : years[Math.max(0, years.length - 2)];
       }
 
       const opts = years.slice().reverse().map(y => `<option value="${y}">${y}</option>`).join("");
@@ -717,7 +754,6 @@
 
       const byYear = getMonthlyNormalizedByYear(r, allYears);
 
-      // Titulní strana: porovnání aktuálního a předchozího roku
       if (yoyYears.length >= 2) {
         const [yOld, yNew] = yoyYears;
         document.getElementById("yoyDashboardTitle").textContent = `Meziroční srovnání (${yNew} vs. ${yOld})`;
@@ -734,7 +770,6 @@
         });
       }
 
-      // Interaktivní graf delt (Rok A − Rok B)
       const seriesA = byYear[deltaYearA] || Array(12).fill(null);
       const seriesB = byYear[deltaYearB] || Array(12).fill(null);
       const deltaData = MONTH_LABELS.map((_, idx) => {
@@ -758,7 +793,6 @@
         }
       });
 
-      // Porovnání měsíců napříč všemi roky
       drawChart("monthlyByYear", "monthlyByYearChart", {
         type: "line",
         data: {
@@ -776,7 +810,6 @@
         options: { responsive: true, interaction: { mode: "index", intersect: false }, scales: { x: { title: { display: true, text: "Měsíc" } }, y: { beginAtZero: true, title: { display: true, text: "Spotřeba (kWh / 30 dní)" } } } }
       });
 
-      // Měsíční spotřeba (posledních 12 odečtů)
       const labels = [], vtData = [], ntData = [];
       for (let i = Math.max(1, r.length - 12); i < r.length; i++) {
         labels.push(r[i].date.slice(0, 7));
@@ -789,19 +822,12 @@
         options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
       });
 
-      // Meziroční náklady (všechny roky vč. aktuálního)
-      const costByYear = Object.fromEntries(allYears.map(y => [y, 0]));
-      for (let i = 1; i < r.length; i++) {
-        const y = r[i].date.slice(0, 4);
-        if (Object.prototype.hasOwnProperty.call(costByYear, y)) {
-          costByYear[y] += calculatePeriodCost(r[i - 1], r[i]).totalCost;
-        }
-      }
+      const totals = computeActualYearlyTotals(r, allYears);
       drawChart("yearlyCost", "yearlyCostChart", {
         type: "bar",
         data: {
           labels: allYears,
-          datasets: [{ label: "Náklady vč. paušálu (Kč)", data: allYears.map(y => Math.round(costByYear[y])), backgroundColor: "#ea580c" }]
+          datasets: [{ label: "Náklady vč. paušálu (Kč)", data: allYears.map(y => Math.round(totals[y]?.cost || 0)), backgroundColor: "#ea580c" }]
         },
         options: { responsive: true, plugins: { legend: { display: false } } }
       });
